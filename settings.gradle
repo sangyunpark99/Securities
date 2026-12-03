@@ -1,0 +1,12 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'Securities'
+
+include 'common'
+include 'exchange-server'
+include 'securities-server'
