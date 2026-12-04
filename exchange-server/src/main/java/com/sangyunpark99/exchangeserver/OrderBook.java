@@ -85,6 +85,10 @@ public class OrderBook {
     private boolean isPriceMatch(OrderCommand orderCommand, long oppositePrice) {
         OrderSide orderSide = orderCommand.orderSide();
 
+        if(orderCommand.orderType() == OrderType.MARKET) {
+            return true;
+        }
+
         if(orderSide == OrderSide.BUY) {
             return orderCommand.price() >= oppositePrice;
         }

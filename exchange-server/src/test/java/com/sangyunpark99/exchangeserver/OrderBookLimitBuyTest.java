@@ -1,7 +1,5 @@
 package com.sangyunpark99.exchangeserver;
 
-import com.sangyunpark99.common.OrderSide;
-import com.sangyunpark99.common.OrderType;
 import com.sangyunpark99.common.TradeEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -10,12 +8,11 @@ import org.junit.jupiter.api.Timeout;
 
 import java.util.List;
 
+import static com.sangyunpark99.exchangeserver.OrderFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 class OrderBookLimitBuyTest {
-
-    private static final String STOCK_CODE = "005930";
 
     private OrderBook orderBook;
 
@@ -167,15 +164,5 @@ class OrderBookLimitBuyTest {
                         tuple(1L, 3L),
                         tuple(2L, 4L)
                 );
-    }
-
-    private OrderCommand limitBuy(long orderId, long price, long quantity) {
-        return new OrderCommand(orderId, STOCK_CODE, OrderSide.BUY, OrderType.LIMIT,
-                price, quantity, quantity, System.currentTimeMillis());
-    }
-
-    private OrderCommand limitSell(long orderId, long price, long quantity) {
-        return new OrderCommand(orderId, STOCK_CODE, OrderSide.SELL, OrderType.LIMIT,
-                price, quantity, quantity, System.currentTimeMillis());
     }
 }
