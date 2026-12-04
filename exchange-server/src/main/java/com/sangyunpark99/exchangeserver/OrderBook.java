@@ -17,142 +17,94 @@ public class OrderBook {
         OrderType orderType = orderCommand.orderType();
         OrderSide orderSide = orderCommand.orderSide();
 
-        if (orderType == OrderType.LIMIT) {
-            if (orderSide == OrderSide.BUY) {
-                return limitBuy(orderCommand);
-            }
+        TreeMap<Long, ArrayDeque<OrderEntry>> oppositeBook = (orderSide == OrderSide.BUY) ? asks: bids;
+        TreeMap<Long, ArrayDeque<OrderEntry>> targetBook = (orderSide == OrderSide.BUY) ? bids: asks;
 
-            if(orderSide == OrderSide.SELL) {
-                return limitSell(orderCommand);
-            }
+        MatchResult matchResult = matchOrder(oppositeBook, orderCommand);
+
+        if(orderType == OrderType.LIMIT) {
+            restOrder(targetBook, orderCommand, matchResult.remainingQuantity());
         }
 
-        return new ArrayList<>();
+        return matchResult.tradeEvents();
     }
 
-    private List<TradeEvent> limitBuy(OrderCommand orderCommand) {
-        long orderPrice = orderCommand.price();
-        long orderId = orderCommand.orderId();
-        OrderType orderType = orderCommand.orderType();
-        OrderSide orderSide = orderCommand.orderSide();
-        long remainingQuantity = orderCommand.quantity();
-        String stockCode = orderCommand.stockCode();
-
+    private MatchResult matchOrder(TreeMap<Long, ArrayDeque<OrderEntry>> oppositeBooks, OrderCommand orderCommand) {
+        long remainingQuantity = orderCommand.remainingQuantity();
         List<TradeEvent> tradeEvents = new ArrayList<>();
 
-        while (!asks.isEmpty() && remainingQuantity > 0) {
+        while(!oppositeBooks.isEmpty() && remainingQuantity > 0) {
+            Map.Entry<Long, ArrayDeque<OrderEntry>> oppositeBookMapEntry = oppositeBooks.firstEntry();
+            ArrayDeque<OrderEntry> oppositeBook = oppositeBookMapEntry.getValue();
+            long price = oppositeBookMapEntry.getKey();
 
-            Map.Entry<Long, ArrayDeque<OrderEntry>> askMapEntry = asks.firstEntry();
-            ArrayDeque<OrderEntry> ask = askMapEntry.getValue();
-            long askEntryPrice = askMapEntry.getKey();
-
-            if (orderPrice < askEntryPrice) {
+            if(!isPriceMatch(orderCommand, price)) {
                 break;
             }
 
-            while (!ask.isEmpty() && remainingQuantity > 0) {
-                OrderEntry askOrderEntry = ask.peekFirst();
-                long askOrderQuantity = askOrderEntry.getRemainingQuantity();
-                tradeEvents.add(new TradeEvent(orderId, askOrderEntry.getOrderId(), stockCode, askEntryPrice, Math.min(remainingQuantity, askOrderQuantity), System.currentTimeMillis()));
+            while(!oppositeBook.isEmpty() && remainingQuantity > 0) {
+                OrderEntry oppositeBookOrderEntry = oppositeBook.peekFirst();
+                long oppositeQuantity = oppositeBookOrderEntry.getRemainingQuantity();
+                long matchedQuantity = Math.min(remainingQuantity, oppositeQuantity);
 
-                if (remainingQuantity <= askOrderQuantity) {
-                    askOrderEntry.decreaseRemainingQuantity(remainingQuantity);
-                    remainingQuantity = 0;
+                oppositeBookOrderEntry.decreaseRemainingQuantity(matchedQuantity);
+                remainingQuantity -= matchedQuantity;
 
-                    if (askOrderEntry.getRemainingQuantity() == 0) {
-                        ask.pollFirst();
-                        orderIndex.remove(askOrderEntry.getOrderId());
-                    }
+                tradeEvents.add(createTradeEvent(orderCommand, oppositeBookOrderEntry, price, matchedQuantity));
 
-                    break;
-                } else {
-                    remainingQuantity -= askOrderQuantity;
-                    ask.pollFirst();
-                    orderIndex.remove(askOrderEntry.getOrderId());
+                if(oppositeBookOrderEntry.getRemainingQuantity() == 0) {
+                    oppositeBook.pollFirst();
+                    orderIndex.remove(oppositeBookOrderEntry.getOrderId());
                 }
             }
 
-            if (ask.isEmpty()) {
-                asks.remove(askEntryPrice);
+            if(oppositeBook.isEmpty()) {
+                oppositeBooks.remove(price);
             }
         }
 
-        if (remainingQuantity > 0) {
-            OrderEntry orderEntry = new OrderEntry(orderCommand.orderId(), orderSide, orderType, orderPrice, remainingQuantity, System.currentTimeMillis());
-            if (bids.containsKey(orderPrice)) {
-                bids.get(orderPrice).add(orderEntry);
-            } else {
-                ArrayDeque<OrderEntry> bid = new ArrayDeque<>();
-                bid.add(orderEntry);
-                bids.put(orderPrice, bid);
-            }
-
-            orderIndex.put(orderId, orderEntry);
-        }
-
-        return tradeEvents;
+        return new MatchResult(tradeEvents, remainingQuantity);
     }
 
-    private List<TradeEvent> limitSell(OrderCommand orderCommand) {
-        long orderPrice = orderCommand.price();
-        long orderId = orderCommand.orderId();
-        OrderType orderType = orderCommand.orderType();
+    private void restOrder(Map<Long, ArrayDeque<OrderEntry>> targetBook, OrderCommand orderCommand, long remainingQuantity) {
+        if(remainingQuantity <= 0) return;
+
         OrderSide orderSide = orderCommand.orderSide();
-        long remainingQuantity = orderCommand.quantity();
-        String stockCode = orderCommand.stockCode();
+        long orderPrice = orderCommand.price();
+        OrderType orderType = orderCommand.orderType();
+        long orderId = orderCommand.orderId();
 
-        List<TradeEvent> tradeEvents = new ArrayList<>();
+        OrderEntry orderEntry = new OrderEntry(orderId, orderSide, orderType, orderPrice, remainingQuantity, System.currentTimeMillis());
 
-        while (!bids.isEmpty() && remainingQuantity > 0) {
+        targetBook.computeIfAbsent(orderPrice, k -> new ArrayDeque<>()).add(orderEntry);
+        orderIndex.put(orderId, orderEntry);
+    }
 
-            Map.Entry<Long, ArrayDeque<OrderEntry>> bidMapEntry = bids.firstEntry();
-            ArrayDeque<OrderEntry> bid = bidMapEntry.getValue();
-            long bidEntryPrice = bidMapEntry.getKey();
+    private record MatchResult(List<TradeEvent> tradeEvents, long remainingQuantity){}
 
-            if (orderPrice > bidEntryPrice) {
-                break;
-            }
+    private boolean isPriceMatch(OrderCommand orderCommand, long oppositePrice) {
+        OrderSide orderSide = orderCommand.orderSide();
 
-            while (!bid.isEmpty() && remainingQuantity > 0) {
-                OrderEntry bidOrderEntry = bid.peekFirst();
-                long bidOrderQuantity = bidOrderEntry.getRemainingQuantity();
-                tradeEvents.add(new TradeEvent(bidOrderEntry.getOrderId(), orderId, stockCode, bidEntryPrice, Math.min(remainingQuantity, bidOrderQuantity), System.currentTimeMillis()));
-
-                if (remainingQuantity <= bidOrderQuantity) {
-                    bidOrderEntry.decreaseRemainingQuantity(remainingQuantity);
-                    remainingQuantity = 0;
-
-                    if (bidOrderEntry.getRemainingQuantity() == 0) {
-                        bid.pollFirst();
-                        orderIndex.remove(bidOrderEntry.getOrderId());
-                    }
-
-                    break;
-                } else {
-                    remainingQuantity -= bidOrderQuantity;
-                    bid.pollFirst();
-                    orderIndex.remove(bidOrderEntry.getOrderId());
-                }
-            }
-
-            if (bid.isEmpty()) {
-                bids.remove(bidEntryPrice);
-            }
+        if(orderSide == OrderSide.BUY) {
+            return orderCommand.price() >= oppositePrice;
         }
 
-        if (remainingQuantity > 0) {
-            OrderEntry orderEntry = new OrderEntry(orderCommand.orderId(), orderSide, orderType, orderPrice, remainingQuantity, System.currentTimeMillis());
-            if (asks.containsKey(orderPrice)) {
-                asks.get(orderPrice).add(orderEntry);
-            } else {
-                ArrayDeque<OrderEntry> bid = new ArrayDeque<>();
-                bid.add(orderEntry);
-                asks.put(orderPrice, bid);
-            }
-
-            orderIndex.put(orderId, orderEntry);
+        if(orderSide == OrderSide.SELL) {
+            return orderCommand.price() <= oppositePrice;
         }
 
-        return tradeEvents;
+        return false;
+    }
+
+    private TradeEvent createTradeEvent(OrderCommand takeOrder, OrderEntry makerOrder, long price, long quantity) {
+        if(takeOrder.orderSide() == OrderSide.BUY) {
+            return new TradeEvent(takeOrder.orderId(), makerOrder.getOrderId(), takeOrder.stockCode(), price, quantity, System.currentTimeMillis());
+        }
+
+        if(takeOrder.orderSide() == OrderSide.SELL) {
+            return new TradeEvent(makerOrder.getOrderId(),takeOrder.orderId(), takeOrder.stockCode(), price, quantity, System.currentTimeMillis());
+        }
+
+        throw new IllegalArgumentException();
     }
 }
