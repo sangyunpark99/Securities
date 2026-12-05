@@ -1,6 +1,7 @@
 package com.sangyunpark99.exchangeserver;
 
 import com.sangyunpark99.common.TradeEvent;
+import com.sangyunpark99.exchangeserver.order.OrderBook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
