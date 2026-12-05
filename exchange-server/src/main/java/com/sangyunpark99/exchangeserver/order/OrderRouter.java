@@ -1,0 +1,38 @@
+package com.sangyunpark99.exchangeserver.order;
+
+import com.sangyunpark99.common.TradeEvent;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+public class OrderRouter{
+
+    private final MatchingWorker[] workers;
+
+    public OrderRouter(int workerCount, int queueCapacity) {
+        if(workerCount <= 0) {
+            throw new IllegalArgumentException("워커 수는 1 이상이어야 합니다.");
+        }
+
+        if(queueCapacity <= 0) {
+            throw new IllegalArgumentException("큐 크기는 1 이상이어야 합니다.");
+        }
+
+        this.workers = new MatchingWorker[workerCount];
+
+        for(int i = 0; i < workerCount; i++) {
+            workers[i] = new MatchingWorker("matching-worker-" + i, queueCapacity);
+        }
+    }
+
+    public CompletableFuture<List<TradeEvent>> route(OrderCommand command) {
+        int index = Math.floorMod(command.stockCode().hashCode(), workers.length);
+        return workers[index].submit(command);
+    }
+
+    public void shutdown() {
+        for(MatchingWorker worker: workers) {
+            worker.shutdown();
+        }
+    }
+}

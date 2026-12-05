@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: exchange-server
+
+engine:
+  worker-count: 1
+
+logging:
+  level:
+    org.springframework.web: DEBUG

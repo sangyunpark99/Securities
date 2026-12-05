@@ -1,4 +1,4 @@
-package com.sangyunpark99.exchangeserver;
+package com.sangyunpark99.exchangeserver.order;
 
 import com.sangyunpark99.common.OrderSide;
 import com.sangyunpark99.common.OrderType;
