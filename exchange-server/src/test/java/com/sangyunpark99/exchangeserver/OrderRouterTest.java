@@ -1,0 +1,119 @@
+package com.sangyunpark99.exchangeserver;
+
+import com.sangyunpark99.common.TradeEvent;
+import com.sangyunpark99.exchangeserver.order.OrderRouter;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.LongStream;
+
+import static com.sangyunpark99.exchangeserver.OrderFixture.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+class OrderRouterTest {
+
+    private OrderRouter router;
+
+    @AfterEach
+    void tearDown() {
+        if (router != null) {
+            router.shutdown();
+        }
+    }
+
+    @Test
+    @DisplayName("워커 수가 1보다 작으면 생성할 수 없다")
+    void workerCountLessThanOne_throws() {
+        assertThatThrownBy(() -> new OrderRouter(0, 10))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("워커 수는 1 이상이어야 합니다.");
+    }
+
+    @Test
+    @DisplayName("큐 크기가 1보다 작으면 생성할 수 없다")
+    void queueCapacityLessThanOne_throws() {
+        assertThatThrownBy(() -> new OrderRouter(1, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("큐 크기는 1 이상이어야 합니다.");
+    }
+
+    @Test
+    @Timeout(1)
+    @DisplayName("같은 종목의 주문은 같은 호가창으로 가서 체결된다")
+    void sameStock_matched() {
+        router = new OrderRouter(4, 100);
+        router.route(limitSell(1L, 10_000L, 10L)).join();
+
+        List<TradeEvent> trades = router.route(limitBuy(2L, 10_000L, 10L)).join();
+
+        assertThat(trades)
+                .extracting(TradeEvent::buyOrderId, TradeEvent::sellOrderId, TradeEvent::quantity)
+                .containsExactly(tuple(2L, 1L, 10L));
+    }
+
+    @Test
+    @Timeout(1)
+    @DisplayName("다른 종목의 주문끼리는 체결되지 않는다")
+    void differentStocks_notMatched() {
+        router = new OrderRouter(4, 100);
+        router.route(limitSell("005930", 1L, 10_000L, 10L)).join();
+
+        List<TradeEvent> trades = router.route(limitBuy("000660", 2L, 10_000L, 10L)).join();
+
+        assertThat(trades).isEmpty();
+    }
+
+    @Test
+    @Timeout(1)
+    @DisplayName("hashCode가 음수인 종목 코드도 워커를 찾아 처리된다")
+    void negativeHashCode_routed() {
+        router = new OrderRouter(4, 100);
+        String stockCode = "KR7000660001";
+        assertThat(stockCode.hashCode()).isNegative();
+        router.route(limitSell(stockCode, 1L, 10_000L, 10L)).join();
+
+        List<TradeEvent> trades = router.route(limitBuy(stockCode, 2L, 10_000L, 10L)).join();
+
+        assertThat(trades)
+                .extracting(TradeEvent::stockCode, TradeEvent::quantity)
+                .containsExactly(tuple(stockCode, 10L));
+    }
+
+    @Test
+    @Timeout(1)
+    @DisplayName("같은 종목의 주문을 기다리지 않고 연속으로 보내도 보낸 순서대로 체결된다")
+    void routeWithoutWaiting_processedInOrder() {
+        router = new OrderRouter(4, 100);
+        for (long orderId = 1L; orderId <= 50L; orderId++) {
+            router.route(limitSell(orderId, 10_000L, 1L));
+        }
+
+        List<TradeEvent> trades = router.route(limitBuy(100L, 10_000L, 50L)).join();
+
+        assertThat(trades)
+                .extracting(TradeEvent::sellOrderId)
+                .containsExactlyElementsOf(LongStream.rangeClosed(1L, 50L).boxed().toList());
+    }
+
+    @Test
+    @DisplayName("종료된 뒤 주문을 보내면 RejectedExecutionException으로 바로 완료된다")
+    void routeAfterShutdown_rejected() {
+        router = new OrderRouter(4, 100);
+        router.shutdown();
+
+        CompletableFuture<List<TradeEvent>> future = router.route(limitBuy(1L, 10_000L, 10L));
+
+        assertThat(future.isCompletedExceptionally()).isTrue();
+        assertThatThrownBy(future::join)
+                .isInstanceOf(CompletionException.class)
+                .hasCauseInstanceOf(RejectedExecutionException.class);
+    }
+}
