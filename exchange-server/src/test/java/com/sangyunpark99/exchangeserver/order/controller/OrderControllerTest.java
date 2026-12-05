@@ -1,0 +1,105 @@
+package com.sangyunpark99.exchangeserver.order.controller;
+
+import com.sangyunpark99.exchangeserver.config.MatchingConfig;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(OrderController.class)
+@Import(MatchingConfig.class)
+class OrderControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    @DisplayName("반대편 주문이 없으면 비동기로 처리된 뒤 빈 배열로 응답한다")
+    void noOppositeOrder_respondsEmptyArray() throws Exception {
+        MvcResult result = mockMvc.perform(post("/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderJson("TEST01", "BUY", "LIMIT", 70_000L, 10L)))
+                .andExpect(request().asyncStarted())
+                .andExpect(request().asyncResult(hasSize(0)))
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(result))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    @DisplayName("반대편 주문과 체결되면 체결 결과를 JSON으로 응답한다")
+    void matched_respondsTradeEvents() throws Exception {
+        order(orderJson("TEST02", "BUY", "LIMIT", 70_000L, 10L));
+
+        order(orderJson("TEST02", "SELL", "LIMIT", 70_000L, 10L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].stockCode").value("TEST02"))
+                .andExpect(jsonPath("$[0].price").value(70_000))
+                .andExpect(jsonPath("$[0].quantity").value(10));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
+            "{\"stockCode\":\" \",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
+            "{\"stockCode\":\"TEST03\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
+            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"price\":70000,\"quantity\":10}",
+            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"quantity\":10}",
+            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":-1,\"quantity\":10}",
+            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000}",
+            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":0}"
+    })
+    @DisplayName("검증에 실패하면 비동기 처리를 시작하지 않고 400으로 응답한다")
+    void invalidRequest_badRequest(String body) throws Exception {
+        mockMvc.perform(post("/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(request().asyncNotStarted())
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("orderSide에 없는 값을 보내면 400으로 응답한다")
+    void unknownOrderSide_badRequest() throws Exception {
+        mockMvc.perform(post("/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderJson("TEST04", "BUYY", "LIMIT", 70_000L, 10L)))
+                .andExpect(request().asyncNotStarted())
+                .andExpect(status().isBadRequest());
+    }
+
+    private ResultActions order(String body) throws Exception {
+        MvcResult result = mockMvc.perform(post("/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        result.getAsyncResult();
+
+        return mockMvc.perform(asyncDispatch(result));
+    }
+
+    private static String orderJson(String stockCode, String orderSide, String orderType, long price, long quantity) {
+        return """
+                {"stockCode":"%s","orderSide":"%s","orderType":"%s","price":%d,"quantity":%d}
+                """.formatted(stockCode, orderSide, orderType, price, quantity);
+    }
+}
