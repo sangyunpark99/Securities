@@ -1,0 +1,114 @@
+package com.sangyunpark99.exchangeserver.order;
+
+import com.sangyunpark99.common.OrderSide;
+import com.sangyunpark99.common.OrderType;
+import com.sangyunpark99.common.TradeEvent;
+
+import java.util.*;
+
+public class OrderBook {
+
+    private final TreeMap<Long, ArrayDeque<OrderEntry>> bids = new TreeMap<>(Comparator.reverseOrder()); // 매수 호가
+    private final TreeMap<Long, ArrayDeque<OrderEntry>> asks = new TreeMap<>(); // 매도 호가
+    private final HashMap<Long, OrderEntry> orderIndex = new HashMap<>();
+
+    public List<TradeEvent> order(OrderCommand orderCommand) {
+
+        OrderType orderType = orderCommand.orderType();
+        OrderSide orderSide = orderCommand.orderSide();
+
+        TreeMap<Long, ArrayDeque<OrderEntry>> oppositeBook = (orderSide == OrderSide.BUY) ? asks: bids;
+        TreeMap<Long, ArrayDeque<OrderEntry>> targetBook = (orderSide == OrderSide.BUY) ? bids: asks;
+
+        MatchResult matchResult = matchOrder(oppositeBook, orderCommand);
+
+        if(orderType == OrderType.LIMIT) {
+            restOrder(targetBook, orderCommand, matchResult.remainingQuantity());
+        }
+
+        return matchResult.tradeEvents();
+    }
+
+    private MatchResult matchOrder(TreeMap<Long, ArrayDeque<OrderEntry>> oppositeBooks, OrderCommand orderCommand) {
+        long remainingQuantity = orderCommand.remainingQuantity();
+        List<TradeEvent> tradeEvents = new ArrayList<>();
+
+        while(!oppositeBooks.isEmpty() && remainingQuantity > 0) {
+            Map.Entry<Long, ArrayDeque<OrderEntry>> oppositeBookMapEntry = oppositeBooks.firstEntry();
+            ArrayDeque<OrderEntry> oppositeBook = oppositeBookMapEntry.getValue();
+            long price = oppositeBookMapEntry.getKey();
+
+            if(!isPriceMatch(orderCommand, price)) {
+                break;
+            }
+
+            while(!oppositeBook.isEmpty() && remainingQuantity > 0) {
+                OrderEntry oppositeBookOrderEntry = oppositeBook.peekFirst();
+                long oppositeQuantity = oppositeBookOrderEntry.getRemainingQuantity();
+                long matchedQuantity = Math.min(remainingQuantity, oppositeQuantity);
+
+                oppositeBookOrderEntry.decreaseRemainingQuantity(matchedQuantity);
+                remainingQuantity -= matchedQuantity;
+
+                tradeEvents.add(createTradeEvent(orderCommand, oppositeBookOrderEntry, price, matchedQuantity));
+
+                if(oppositeBookOrderEntry.getRemainingQuantity() == 0) {
+                    oppositeBook.pollFirst();
+                    orderIndex.remove(oppositeBookOrderEntry.getOrderId());
+                }
+            }
+
+            if(oppositeBook.isEmpty()) {
+                oppositeBooks.remove(price);
+            }
+        }
+
+        return new MatchResult(tradeEvents, remainingQuantity);
+    }
+
+    private void restOrder(Map<Long, ArrayDeque<OrderEntry>> targetBook, OrderCommand orderCommand, long remainingQuantity) {
+        if(remainingQuantity <= 0) return;
+
+        OrderSide orderSide = orderCommand.orderSide();
+        long orderPrice = orderCommand.price();
+        OrderType orderType = orderCommand.orderType();
+        long orderId = orderCommand.orderId();
+
+        OrderEntry orderEntry = new OrderEntry(orderId, orderSide, orderType, orderPrice, remainingQuantity, System.currentTimeMillis());
+
+        targetBook.computeIfAbsent(orderPrice, k -> new ArrayDeque<>()).add(orderEntry);
+        orderIndex.put(orderId, orderEntry);
+    }
+
+    private record MatchResult(List<TradeEvent> tradeEvents, long remainingQuantity){}
+
+    private boolean isPriceMatch(OrderCommand orderCommand, long oppositePrice) {
+        OrderSide orderSide = orderCommand.orderSide();
+
+        if(orderCommand.orderType() == OrderType.MARKET) {
+            return true;
+        }
+
+        if(orderSide == OrderSide.BUY) {
+            return orderCommand.price() >= oppositePrice;
+        }
+
+        if(orderSide == OrderSide.SELL) {
+            return orderCommand.price() <= oppositePrice;
+        }
+
+        return false;
+    }
+
+    private TradeEvent createTradeEvent(OrderCommand takeOrder, OrderEntry makerOrder, long price, long quantity) {
+        if(takeOrder.orderSide() == OrderSide.BUY) {
+            return new TradeEvent(takeOrder.orderId(), makerOrder.getOrderId(), takeOrder.stockCode(), price, quantity, System.currentTimeMillis());
+        }
+
+        if(takeOrder.orderSide() == OrderSide.SELL) {
+            return new TradeEvent(makerOrder.getOrderId(),takeOrder.orderId(), takeOrder.stockCode(), price, quantity, System.currentTimeMillis());
+        }
+
+        throw new IllegalArgumentException();
+    }
+}

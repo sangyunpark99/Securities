@@ -1,0 +1,6 @@
+.gradle/
+build/
+.idea/
+*.iml
+HELP.md
+_to_delete/
