@@ -33,7 +33,7 @@ class OrderControllerTest {
     void noOppositeOrder_respondsEmptyArray() throws Exception {
         MvcResult result = mockMvc.perform(post("/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(orderJson("TEST01", "BUY", "LIMIT", 70_000L, 10L)))
+                        .content(orderJson(1L, "TEST01", "BUY", "LIMIT", 70_000L, 10L)))
                 .andExpect(request().asyncStarted())
                 .andExpect(request().asyncResult(hasSize(0)))
                 .andReturn();
@@ -46,11 +46,13 @@ class OrderControllerTest {
     @Test
     @DisplayName("반대편 주문과 체결되면 체결 결과를 JSON으로 응답한다")
     void matched_respondsTradeEvents() throws Exception {
-        order(orderJson("TEST02", "BUY", "LIMIT", 70_000L, 10L));
+        order(orderJson(1L, "TEST02", "BUY", "LIMIT", 70_000L, 10L));
 
-        order(orderJson("TEST02", "SELL", "LIMIT", 70_000L, 10L))
+        order(orderJson(2L, "TEST02", "SELL", "LIMIT", 70_000L, 10L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].buyOrderId").value(1))
+                .andExpect(jsonPath("$[0].sellOrderId").value(2))
                 .andExpect(jsonPath("$[0].stockCode").value("TEST02"))
                 .andExpect(jsonPath("$[0].price").value(70_000))
                 .andExpect(jsonPath("$[0].quantity").value(10));
@@ -58,14 +60,16 @@ class OrderControllerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "{\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
-            "{\"stockCode\":\" \",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
-            "{\"stockCode\":\"TEST03\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
-            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"price\":70000,\"quantity\":10}",
-            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"quantity\":10}",
-            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":-1,\"quantity\":10}",
-            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000}",
-            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":0}"
+            "{\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
+            "{\"orderId\":0,\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
+            "{\"orderId\":1,\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
+            "{\"orderId\":1,\"stockCode\":\" \",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
+            "{\"orderId\":1,\"stockCode\":\"TEST03\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":10}",
+            "{\"orderId\":1,\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"price\":70000,\"quantity\":10}",
+            "{\"orderId\":1,\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"quantity\":10}",
+            "{\"orderId\":1,\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":-1,\"quantity\":10}",
+            "{\"orderId\":1,\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000}",
+            "{\"orderId\":1,\"stockCode\":\"TEST03\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":0}"
     })
     @DisplayName("검증에 실패하면 비동기 처리를 시작하지 않고 400으로 응답한다")
     void invalidRequest_badRequest(String body) throws Exception {
@@ -81,7 +85,7 @@ class OrderControllerTest {
     void unknownOrderSide_badRequest() throws Exception {
         mockMvc.perform(post("/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(orderJson("TEST04", "BUYY", "LIMIT", 70_000L, 10L)))
+                        .content(orderJson(1L, "TEST04", "BUYY", "LIMIT", 70_000L, 10L)))
                 .andExpect(request().asyncNotStarted())
                 .andExpect(status().isBadRequest());
     }
@@ -97,9 +101,9 @@ class OrderControllerTest {
         return mockMvc.perform(asyncDispatch(result));
     }
 
-    private static String orderJson(String stockCode, String orderSide, String orderType, long price, long quantity) {
+    private static String orderJson(long orderId, String stockCode, String orderSide, String orderType, long price, long quantity) {
         return """
-                {"stockCode":"%s","orderSide":"%s","orderType":"%s","price":%d,"quantity":%d}
-                """.formatted(stockCode, orderSide, orderType, price, quantity);
+                {"orderId":%d,"stockCode":"%s","orderSide":"%s","orderType":"%s","price":%d,"quantity":%d}
+                """.formatted(orderId, stockCode, orderSide, orderType, price, quantity);
     }
 }
