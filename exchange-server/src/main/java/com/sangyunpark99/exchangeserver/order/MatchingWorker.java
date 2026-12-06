@@ -1,6 +1,8 @@
 package com.sangyunpark99.exchangeserver.order;
 
 import com.sangyunpark99.common.TradeEvent;
+import com.sangyunpark99.exchangeserver.exception.ErrorCode;
+import com.sangyunpark99.exchangeserver.exception.OrderException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +31,30 @@ public class MatchingWorker {
                 try {
                     OrderBook book = books.computeIfAbsent(orderCommand.stockCode(), code -> new OrderBook());
                     result.complete(book.order(orderCommand));
+                } catch (Exception e) {
+                    result.completeExceptionally(e);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            result.completeExceptionally(e);
+        }
+
+        return result;
+    }
+
+    public CompletableFuture<Void> cancel(String stockCode, Long orderId) {
+        CompletableFuture<Void> result = new CompletableFuture<>();
+
+        try {
+            executor.execute(() -> {
+                try {
+                    OrderBook book = books.get(stockCode);
+                    if(book == null) {
+                        throw new OrderException(ErrorCode.ORDER_NOT_FOUND);
+                    }
+
+                    book.cancel(orderId);
+                    result.complete(null);
                 } catch (Exception e) {
                     result.completeExceptionally(e);
                 }
