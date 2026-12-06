@@ -90,6 +90,70 @@ class OrderControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    @DisplayName("호가창에 남은 주문을 취소하면 204로 응답하고 이후 체결되지 않는다")
+    void cancelRestingOrder_noContent() throws Exception {
+        order(orderJson(1L, "TEST05", "BUY", "LIMIT", 70_000L, 10L));
+
+        cancel(cancelJson(1L, "TEST05"))
+                .andExpect(status().isNoContent());
+
+        order(orderJson(2L, "TEST05", "SELL", "LIMIT", 70_000L, 10L))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+    }
+
+    @Test
+    @DisplayName("없는 주문을 취소하면 404와 ORDER_NOT_FOUND로 응답한다")
+    void cancelUnknownOrder_notFound() throws Exception {
+        cancel(cancelJson(1L, "TEST06"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("같은 주문을 두 번 취소하면 두 번째는 404로 응답한다")
+    void cancelTwice_secondNotFound() throws Exception {
+        order(orderJson(1L, "TEST07", "BUY", "LIMIT", 70_000L, 10L));
+        cancel(cancelJson(1L, "TEST07")).andExpect(status().isNoContent());
+
+        cancel(cancelJson(1L, "TEST07"))
+                .andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"stockCode\":\"TEST08\"}",
+            "{\"orderId\":0,\"stockCode\":\"TEST08\"}",
+            "{\"orderId\":1}",
+            "{\"orderId\":1,\"stockCode\":\" \"}"
+    })
+    @DisplayName("취소 요청 검증에 실패하면 비동기 처리를 시작하지 않고 400으로 응답한다")
+    void invalidCancelRequest_badRequest(String body) throws Exception {
+        mockMvc.perform(post("/orders/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(request().asyncNotStarted())
+                .andExpect(status().isBadRequest());
+    }
+
+    private ResultActions cancel(String body) throws Exception {
+        MvcResult result = mockMvc.perform(post("/orders/cancel")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        result.getAsyncResult();
+
+        return mockMvc.perform(asyncDispatch(result));
+    }
+
+    private static String cancelJson(long orderId, String stockCode) {
+        return """
+                {"orderId":%d,"stockCode":"%s"}
+                """.formatted(orderId, stockCode);
+    }
+
     private ResultActions order(String body) throws Exception {
         MvcResult result = mockMvc.perform(post("/orders")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -30,6 +30,11 @@ public class OrderRouter{
         return workers[index].submit(command);
     }
 
+    public CompletableFuture<Void> cancel(String stockCode, Long orderId) {
+        int index = Math.floorMod(stockCode.hashCode(), workers.length);
+        return workers[index].cancel(stockCode, orderId);
+    }
+
     public void shutdown() {
         for(MatchingWorker worker: workers) {
             worker.shutdown();
