@@ -3,6 +3,8 @@ package com.sangyunpark99.exchangeserver.order;
 import com.sangyunpark99.common.OrderSide;
 import com.sangyunpark99.common.OrderType;
 import com.sangyunpark99.common.TradeEvent;
+import com.sangyunpark99.exchangeserver.exception.ErrorCode;
+import com.sangyunpark99.exchangeserver.exception.OrderException;
 
 import java.util.*;
 
@@ -28,6 +30,28 @@ public class OrderBook {
 
         return matchResult.tradeEvents();
     }
+
+    public void cancel(long orderId) {
+        OrderEntry orderEntry = orderIndex.get(orderId);
+        if(orderEntry == null) {
+            throw new OrderException(ErrorCode.ORDER_NOT_FOUND);
+        }
+
+        long price = orderEntry.getPrice();
+        OrderSide orderSide = orderEntry.getSide();
+
+        TreeMap<Long, ArrayDeque<OrderEntry>> target = orderSide == OrderSide.BUY ? bids : asks;
+
+        ArrayDeque<OrderEntry> targetEntries = target.get(price);
+
+        targetEntries.remove(orderEntry);
+        orderIndex.remove(orderId);
+
+        if(targetEntries.isEmpty()) {
+            target.remove(price);
+        }
+    }
+
 
     private MatchResult matchOrder(TreeMap<Long, ArrayDeque<OrderEntry>> oppositeBooks, OrderCommand orderCommand) {
         long remainingQuantity = orderCommand.remainingQuantity();
