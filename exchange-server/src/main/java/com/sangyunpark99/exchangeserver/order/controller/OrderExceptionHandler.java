@@ -1,6 +1,7 @@
 package com.sangyunpark99.exchangeserver.order.controller;
 
-import org.springframework.http.HttpStatus;
+import com.sangyunpark99.exchangeserver.exception.ErrorCode;
+import com.sangyunpark99.exchangeserver.exception.OrderException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -12,29 +13,36 @@ import java.util.concurrent.RejectedExecutionException;
 @RestControllerAdvice
 public class OrderExceptionHandler extends ResponseEntityExceptionHandler {
 
+    @ExceptionHandler(OrderException.class)
+    public ProblemDetail handleOrder(OrderException e) {
+        return problem(e.getErrorCode());
+    }
+
     @ExceptionHandler(RejectedExecutionException.class)
     public ProblemDetail handleRejected(RejectedExecutionException e) {
-        return rejected();
+        return problem(ErrorCode.ORDER_REJECTED);
     }
 
     @ExceptionHandler(CompletionException.class)
     public ProblemDetail handleCompletion(CompletionException e) {
-        if (e.getCause() instanceof RejectedExecutionException) {
-            return rejected();
+        Throwable cause = e.getCause();
+        if (cause instanceof OrderException orderException) {
+            return problem(orderException.getErrorCode());
         }
-        return matchingFailed();
+        if (cause instanceof RejectedExecutionException) {
+            return problem(ErrorCode.ORDER_REJECTED);
+        }
+        return problem(ErrorCode.MATCHING_FAILED);
     }
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleMatchingFailure(Exception e) {
-        return matchingFailed();
+        return problem(ErrorCode.MATCHING_FAILED);
     }
 
-    private static ProblemDetail rejected() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, "주문이 많아 지금은 처리할 수 없습니다.");
-    }
-
-    private static ProblemDetail matchingFailed() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "주문을 처리하는 중 오류가 발생했습니다.");
+    private static ProblemDetail problem(ErrorCode errorCode) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(errorCode.getStatus(), errorCode.getMessage());
+        problemDetail.setProperty("code", errorCode.name());
+        return problemDetail;
     }
 }
