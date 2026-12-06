@@ -1,5 +1,7 @@
 package com.sangyunpark99.exchangeserver.order.controller;
 
+import com.sangyunpark99.exchangeserver.exception.ErrorCode;
+import com.sangyunpark99.exchangeserver.exception.OrderException;
 import com.sangyunpark99.exchangeserver.order.OrderRouter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,8 @@ class OrderControllerExceptionTest {
 
         mockMvc.perform(asyncDispatch(startOrder()))
                 .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.status").value(429));
+                .andExpect(jsonPath("$.status").value(429))
+                .andExpect(jsonPath("$.code").value("ORDER_REJECTED"));
     }
 
     @Test
@@ -61,7 +64,8 @@ class OrderControllerExceptionTest {
 
         mockMvc.perform(asyncDispatch(startOrder()))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.status").value(500));
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.code").value("MATCHING_FAILED"));
     }
 
     @Test
@@ -71,6 +75,27 @@ class OrderControllerExceptionTest {
 
         mockMvc.perform(asyncDispatch(startOrder()))
                 .andExpect(status().isInternalServerError());
+    }
+
+    @Test
+    @DisplayName("OrderException이 오면 ErrorCode의 상태 코드와 code로 응답한다")
+    void orderException_respondsWithErrorCode() throws Exception {
+        given(orderRouter.route(any())).willReturn(CompletableFuture.failedFuture(new OrderException(ErrorCode.ORDER_NOT_FOUND)));
+
+        mockMvc.perform(asyncDispatch(startOrder()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("OrderException이 CompletionException으로 감싸져 와도 ErrorCode의 상태 코드로 응답한다")
+    void wrappedOrderException_respondsWithErrorCode() throws Exception {
+        given(orderRouter.route(any())).willReturn(CompletableFuture.failedFuture(new CompletionException(new OrderException(ErrorCode.ORDER_NOT_FOUND))));
+
+        mockMvc.perform(asyncDispatch(startOrder()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
     }
 
     @Test
