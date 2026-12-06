@@ -8,6 +8,9 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
 public record OrderRequest(
+        @NotNull @Positive
+        Long orderId,
+
         @NotBlank
         String stockCode,
 

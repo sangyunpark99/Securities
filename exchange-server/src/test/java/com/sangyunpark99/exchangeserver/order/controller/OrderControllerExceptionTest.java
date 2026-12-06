@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OrderControllerExceptionTest {
 
     private static final String ORDER_JSON = """
-            {"stockCode":"005930","orderSide":"BUY","orderType":"LIMIT","price":70000,"quantity":10}
+            {"orderId":1,"stockCode":"005930","orderSide":"BUY","orderType":"LIMIT","price":70000,"quantity":10}
             """;
 
     @Autowired
@@ -78,7 +78,7 @@ class OrderControllerExceptionTest {
     void invalidRequest_stillBadRequest() throws Exception {
         mockMvc.perform(post("/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"stockCode\":\"005930\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":0}"))
+                        .content("{\"orderId\":1,\"stockCode\":\"005930\",\"orderSide\":\"BUY\",\"orderType\":\"LIMIT\",\"price\":70000,\"quantity\":0}"))
                 .andExpect(request().asyncNotStarted())
                 .andExpect(status().isBadRequest());
     }
