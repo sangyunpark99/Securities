@@ -116,4 +116,23 @@ class OrderRouterTest {
                 .isInstanceOf(CompletionException.class)
                 .hasCauseInstanceOf(RejectedExecutionException.class);
     }
+
+    @Test
+    @Timeout(1)
+    @DisplayName("취소는 주문과 같은 워커의 같은 호가창으로 가서 처리된다")
+    void cancel_routedToSameWorkerAsOrder() {
+        router = new OrderRouter(4, 100);
+        List<String> stockCodes = List.of("005930", "000660", "035420", "035720", "KR7000660001");
+        for (int i = 0; i < stockCodes.size(); i++) {
+            router.route(limitBuy(stockCodes.get(i), i + 1L, 10_000L, 10L)).join();
+        }
+
+        for (int i = 0; i < stockCodes.size(); i++) {
+            router.cancel(stockCodes.get(i), i + 1L).join();
+        }
+
+        for (int i = 0; i < stockCodes.size(); i++) {
+            assertThat(router.route(limitSell(stockCodes.get(i), 100L + i, 10_000L, 10L)).join()).isEmpty();
+        }
+    }
 }
