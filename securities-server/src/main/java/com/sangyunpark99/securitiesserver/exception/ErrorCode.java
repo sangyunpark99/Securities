@@ -11,7 +11,10 @@ public enum ErrorCode {
     INVALID_ACCOUNT_NUMBER(HttpStatus.BAD_REQUEST, "계좌 번호는 비어 있을 수 없습니다."),
     PASSWORD_TOO_LONG(HttpStatus.BAD_REQUEST, "비밀번호는 72바이트를 넘을 수 없습니다."),
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
-    ACCOUNT_NUMBER_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "계좌 번호를 생성하지 못했습니다.");
+    ACCOUNT_NUMBER_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "계좌 번호를 생성하지 못했습니다."),
+    ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "계좌를 찾을 수 없습니다."),
+    INVALID_DEPOSIT_AMOUNT(HttpStatus.BAD_REQUEST, "입금액은 0보다 커야 합니다."),
+    BALANCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "잔고가 허용 범위를 넘습니다.");
 
     private final HttpStatus status;
     private final String message;
