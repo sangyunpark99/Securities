@@ -59,11 +59,14 @@ class OrderServiceTest {
     @MockitoBean
     private ExchangeClient exchangeClient;
 
+    private Long userId;
     private Long accountId;
 
     @BeforeEach
     void setUp() {
-        accountId = createAccount("buyer@example.com", "110-0000-0001", 1_000_000L);
+        Account account = createAccount("buyer@example.com", "110-0000-0001", 1_000_000L);
+        userId = account.getUser().getId();
+        accountId = account.getId();
     }
 
     @AfterEach
@@ -79,7 +82,7 @@ class OrderServiceTest {
     void limitBuy_noTrade_new() {
         given(exchangeClient.placeOrder(any())).willReturn(List.of());
 
-        OrderResult result = orderService.placeOrder(accountId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+        OrderResult result = orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
 
         assertThat(result.status()).isEqualTo(OrderStatus.NEW);
         assertThat(result.remainingQuantity()).isEqualTo(10L);
@@ -97,7 +100,7 @@ class OrderServiceTest {
             return List.of(new TradeEvent(request.orderId(), OTHER_ORDER_ID, STOCK_CODE, 69_000L, 10L, System.currentTimeMillis()));
         });
 
-        OrderResult result = orderService.placeOrder(accountId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+        OrderResult result = orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
 
         assertThat(result.status()).isEqualTo(OrderStatus.FILLED);
         assertThat(result.filledQuantity()).isEqualTo(10L);
@@ -117,7 +120,7 @@ class OrderServiceTest {
             return List.of(new TradeEvent(request.orderId(), OTHER_ORDER_ID, STOCK_CODE, 70_000L, 4L, System.currentTimeMillis()));
         });
 
-        OrderResult result = orderService.placeOrder(accountId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+        OrderResult result = orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
 
         assertThat(result.status()).isEqualTo(OrderStatus.PARTIALLY_FILLED);
         assertThat(result.remainingQuantity()).isEqualTo(6L);
@@ -130,28 +133,28 @@ class OrderServiceTest {
     @DisplayName("호가창에 남아 있던 주문이 다른 주문과 체결되면 그 주문도 체결과 정산이 반영된다")
     void restingOrder_filledByCounterparty() {
         given(exchangeClient.placeOrder(any())).willReturn(List.of());
-        OrderResult resting = orderService.placeOrder(accountId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+        OrderResult resting = orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
 
-        Long sellerAccountId = createAccount("seller@example.com", "110-0000-0002", 0L);
+        Account seller = createAccount("seller@example.com", "110-0000-0002", 0L);
         given(exchangeClient.placeOrder(any())).willAnswer(invocation -> {
             ExchangeOrderRequest request = invocation.getArgument(0);
             return List.of(new TradeEvent(resting.orderId(), request.orderId(), STOCK_CODE, 70_000L, 10L, System.currentTimeMillis()));
         });
 
-        OrderResult taker = orderService.placeOrder(sellerAccountId, STOCK_CODE, OrderSide.SELL, 70_000L, 10L);
+        OrderResult taker = orderService.placeOrder(seller.getUser().getId(), STOCK_CODE, OrderSide.SELL, 70_000L, 10L);
 
         assertThat(taker.status()).isEqualTo(OrderStatus.FILLED);
         assertThat(orderRepository.findById(resting.orderId()).orElseThrow().getStatus()).isEqualTo(OrderStatus.FILLED);
         Account buyer = account();
         assertThat(buyer.getReserved()).isZero();
         assertThat(buyer.getBalance()).isEqualTo(1_000_000L - 700_000L);
-        assertThat(accountRepository.findById(sellerAccountId).orElseThrow().getBalance()).isEqualTo(700_000L);
+        assertThat(accountRepository.findById(seller.getId()).orElseThrow().getBalance()).isEqualTo(700_000L);
     }
 
     @Test
     @DisplayName("주문 가능 금액이 부족하면 INSUFFICIENT_BALANCE로 거부되고 주문 저장도 거래소 호출도 없다")
     void insufficientBalance_rejected() {
-        assertErrorCode(() -> orderService.placeOrder(accountId, STOCK_CODE, OrderSide.BUY, 100_001L, 10L),
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 100_001L, 10L),
                 ErrorCode.INSUFFICIENT_BALANCE);
 
         assertThat(orderRepository.count()).isZero();
@@ -160,9 +163,9 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("없는 계좌면 ACCOUNT_NOT_FOUND로 거부된다")
+    @DisplayName("계좌가 없는 사용자면 ACCOUNT_NOT_FOUND로 거부된다")
     void unknownAccount_notFound() {
-        assertErrorCode(() -> orderService.placeOrder(accountId + 1000, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
+        assertErrorCode(() -> orderService.placeOrder(userId + 1000, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
                 ErrorCode.ACCOUNT_NOT_FOUND);
     }
 
@@ -172,7 +175,7 @@ class OrderServiceTest {
         given(exchangeClient.placeOrder(any())).willThrow(new ExchangeRejectedException(
                 HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "Too Many Requests", null, null, null)));
 
-        assertErrorCode(() -> orderService.placeOrder(accountId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
                 ErrorCode.ORDER_REJECTED_BY_EXCHANGE);
 
         assertThat(orderRepository.findAll()).extracting(Order::getStatus).containsExactly(OrderStatus.REJECTED);
@@ -185,7 +188,7 @@ class OrderServiceTest {
         given(exchangeClient.placeOrder(any())).willThrow(new ExchangeRejectedException(
                 HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", null, null, null)));
 
-        assertErrorCode(() -> orderService.placeOrder(accountId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
                 ErrorCode.EXCHANGE_REJECTED_ORDER);
 
         assertThat(orderRepository.findAll()).extracting(Order::getStatus).containsExactly(OrderStatus.REJECTED);
@@ -197,20 +200,20 @@ class OrderServiceTest {
     void exchangeUnavailable_pendingKept() {
         given(exchangeClient.placeOrder(any())).willThrow(new ExchangeCallFailedException(new ResourceAccessException("timeout")));
 
-        assertErrorCode(() -> orderService.placeOrder(accountId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
                 ErrorCode.EXCHANGE_UNAVAILABLE);
 
         assertThat(orderRepository.findAll()).extracting(Order::getStatus).containsExactly(OrderStatus.PENDING_NEW);
         assertThat(account().getReserved()).isEqualTo(700_000L);
     }
 
-    private Long createAccount(String email, String accountNumber, long deposit) {
+    private Account createAccount(String email, String accountNumber, long deposit) {
         User user = userRepository.save(User.create(email, "홍길동", "hashed-password"));
         Account account = Account.open(user, accountNumber);
         if (deposit > 0) {
             account.deposit(deposit);
         }
-        return accountRepository.save(account).getId();
+        return accountRepository.save(account);
     }
 
     private Account account() {
