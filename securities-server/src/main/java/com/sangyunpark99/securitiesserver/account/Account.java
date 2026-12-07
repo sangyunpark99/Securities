@@ -62,8 +62,45 @@ public class Account {
         }
     }
 
+    public void reserve(long amount) {
+        checkPositive(amount);
+        if(getAvailable() < amount) {
+            throw new BusinessException(ErrorCode.INSUFFICIENT_BALANCE);
+        }
+        this.reserved += amount;
+    }
+
+    public void release(long amount) {
+        checkPositive(amount);
+        if(reserved < amount) {
+            throw new BusinessException(ErrorCode.RESERVED_AMOUNT_EXCEEDED);
+        }
+        this.reserved -= amount;
+    }
+
+    public void settleBuy(long reservedAmount, long cost) {
+        release(reservedAmount);
+        checkPositive(cost);
+        this.balance -= cost;
+    }
+
+    public void settleSell(long proceeds) {
+        checkPositive(proceeds);
+        try {
+            this.balance = Math.addExact(this.balance, proceeds);
+        } catch (ArithmeticException e) {
+            throw new BusinessException(ErrorCode.BALANCE_LIMIT_EXCEEDED);
+        }
+    }
+
     public long getAvailable() {
         return balance - reserved;
+    }
+
+    private static void checkPositive(long amount) {
+        if(amount <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_AMOUNT);
+        }
     }
 
     private static void checkUser(User user) {

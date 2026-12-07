@@ -94,4 +94,94 @@ class AccountTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BALANCE_LIMIT_EXCEEDED));
         assertThat(account.getBalance()).isEqualTo(Long.MAX_VALUE);
     }
+
+    @Test
+    @DisplayName("금액을 묶으면 주문 가능 금액이 줄고 잔고는 그대로다")
+    void reserve_decreasesAvailable() {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+        account.deposit(100_000L);
+
+        account.reserve(70_000L);
+
+        assertThat(account.getBalance()).isEqualTo(100_000L);
+        assertThat(account.getReserved()).isEqualTo(70_000L);
+        assertThat(account.getAvailable()).isEqualTo(30_000L);
+    }
+
+    @Test
+    @DisplayName("주문 가능 금액보다 많이 묶으면 INSUFFICIENT_BALANCE 예외가 발생하고 아무것도 바뀌지 않는다")
+    void reserveOverAvailable_throws() {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+        account.deposit(100_000L);
+        account.reserve(70_000L);
+
+        assertThatThrownBy(() -> account.reserve(30_001L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INSUFFICIENT_BALANCE));
+        assertThat(account.getReserved()).isEqualTo(70_000L);
+    }
+
+    @Test
+    @DisplayName("묶인 금액을 풀면 주문 가능 금액이 돌아온다")
+    void release_restoresAvailable() {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+        account.deposit(100_000L);
+        account.reserve(70_000L);
+
+        account.release(70_000L);
+
+        assertThat(account.getReserved()).isZero();
+        assertThat(account.getAvailable()).isEqualTo(100_000L);
+    }
+
+    @Test
+    @DisplayName("묶인 금액보다 많이 풀면 RESERVED_AMOUNT_EXCEEDED 예외가 발생한다")
+    void releaseOverReserved_throws() {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+        account.deposit(100_000L);
+        account.reserve(10_000L);
+
+        assertThatThrownBy(() -> account.release(10_001L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.RESERVED_AMOUNT_EXCEEDED));
+    }
+
+    @Test
+    @DisplayName("매수 체결을 정산하면 묶인 금액이 풀리고 실제 체결 금액만 잔고에서 빠진다")
+    void settleBuy_releasesAndDeducts() {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+        account.deposit(100_000L);
+        account.reserve(70_000L);
+
+        account.settleBuy(70_000L, 69_000L);
+
+        assertThat(account.getReserved()).isZero();
+        assertThat(account.getBalance()).isEqualTo(31_000L);
+        assertThat(account.getAvailable()).isEqualTo(31_000L);
+    }
+
+    @Test
+    @DisplayName("매도 체결을 정산하면 체결 금액만큼 잔고가 늘어난다")
+    void settleSell_addsProceeds() {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+
+        account.settleSell(70_000L);
+
+        assertThat(account.getBalance()).isEqualTo(70_000L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0L, -1L})
+    @DisplayName("묶거나 푸는 금액이 0 이하이면 INVALID_AMOUNT 예외가 발생한다")
+    void nonPositiveReserveOrRelease_throws(long amount) {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+        account.deposit(100_000L);
+
+        assertThatThrownBy(() -> account.reserve(amount))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_AMOUNT));
+        assertThatThrownBy(() -> account.release(amount))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_AMOUNT));
+    }
 }
