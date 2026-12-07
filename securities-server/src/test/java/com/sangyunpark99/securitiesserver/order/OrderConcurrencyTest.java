@@ -5,6 +5,8 @@ import com.sangyunpark99.common.TradeEvent;
 import com.sangyunpark99.securitiesserver.account.Account;
 import com.sangyunpark99.securitiesserver.account.repository.AccountRepository;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
+import com.sangyunpark99.securitiesserver.holding.Holding;
+import com.sangyunpark99.securitiesserver.holding.repository.HoldingRepository;
 import com.sangyunpark99.securitiesserver.order.OrderService.OrderResult;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeClient;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeOrderRequest;
@@ -73,6 +75,9 @@ class OrderConcurrencyTest {
     @Autowired
     private TradeHistoryRepository tradeHistoryRepository;
 
+    @Autowired
+    private HoldingRepository holdingRepository;
+
     @MockitoBean
     private ExchangeClient exchangeClient;
 
@@ -96,6 +101,7 @@ class OrderConcurrencyTest {
     void tearDown() {
         tradeHistoryRepository.deleteAll();
         orderRepository.deleteAll();
+        holdingRepository.deleteAll();
         accountRepository.deleteAll();
         userRepository.deleteAll();
     }
@@ -134,6 +140,9 @@ class OrderConcurrencyTest {
     void concurrentFills_onSameRestingOrder_allSettled() throws Exception {
         User seller = userRepository.save(User.create("seller@example.com", "김매도", "hashed-password"));
         Account sellerAccount = accountRepository.save(Account.open(seller, "110-0000-0002"));
+        Holding sellerHolding = Holding.open(sellerAccount, STOCK_CODE);
+        sellerHolding.add(THREADS);
+        holdingRepository.save(sellerHolding);
         OrderResult resting = orderService.placeOrder(seller.getId(), STOCK_CODE, OrderSide.SELL, PRICE, THREADS);
 
         List<Long> buyerIds = new ArrayList<>();
@@ -157,6 +166,7 @@ class OrderConcurrencyTest {
         Order sellOrder = orderRepository.findById(resting.orderId()).orElseThrow();
         Account settledSeller = accountRepository.findById(sellerAccount.getId()).orElseThrow();
         int sellTrades = tradeHistoryRepository.findByOrderId(resting.orderId()).size();
+        Holding settledHolding = holdingRepository.findByAccountIdAndStockCode(sellerAccount.getId(), STOCK_CODE).orElseThrow();
 
         System.out.printf("[동시 체결 %d건] 결과=%s, 매도 주문 상태=%s, 남은 수량=%d, 매도자 잔고=%d, 매도 체결 내역=%d%n",
                 THREADS, outcomes, sellOrder.getStatus(), sellOrder.getRemainingQuantity(),
@@ -178,6 +188,12 @@ class OrderConcurrencyTest {
             softly.assertThat(sellTrades)
                     .as("매도 주문의 체결 내역은 체결 건수와 같아야 한다")
                     .isEqualTo(THREADS);
+            softly.assertThat(settledHolding.getQuantity())
+                    .as("매도자의 보유 수량은 체결 수량만큼 줄어야 한다")
+                    .isZero();
+            softly.assertThat(settledHolding.getReservedQuantity())
+                    .as("매도자의 묶인 수량도 모두 풀려야 한다")
+                    .isZero();
         });
     }
 
