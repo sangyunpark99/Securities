@@ -8,7 +8,10 @@ public enum ErrorCode {
     INVALID_NAME(HttpStatus.BAD_REQUEST, "이름은 비어 있을 수 없습니다."),
     INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "비밀번호는 비어 있을 수 없습니다."),
     ACCOUNT_OWNER_REQUIRED(HttpStatus.BAD_REQUEST, "계좌 소유자는 비어 있을 수 없습니다."),
-    INVALID_ACCOUNT_NUMBER(HttpStatus.BAD_REQUEST, "계좌 번호는 비어 있을 수 없습니다.");
+    INVALID_ACCOUNT_NUMBER(HttpStatus.BAD_REQUEST, "계좌 번호는 비어 있을 수 없습니다."),
+    PASSWORD_TOO_LONG(HttpStatus.BAD_REQUEST, "비밀번호는 72바이트를 넘을 수 없습니다."),
+    DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일입니다."),
+    ACCOUNT_NUMBER_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "계좌 번호를 생성하지 못했습니다.");
 
     private final HttpStatus status;
     private final String message;
