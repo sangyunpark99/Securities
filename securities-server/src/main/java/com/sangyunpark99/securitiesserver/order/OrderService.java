@@ -29,9 +29,9 @@ public class OrderService {
     private final ExchangeClient exchangeClient;
     private final TransactionTemplate transactionTemplate;
 
-    public OrderResult placeOrder(Long accountId, String stockCode, OrderSide side, OrderType type, long price, long quantity) {
+    public OrderResult placeOrder(Long accountId, String stockCode, OrderSide side, long price, long quantity) {
         ExchangeOrderRequest request = transactionTemplate.execute(status ->
-                accept(accountId, stockCode, side, type, price, quantity));
+                accept(accountId, stockCode, side, price, quantity));
 
         List<TradeEvent> trades;
         try {
@@ -48,20 +48,17 @@ public class OrderService {
         return transactionTemplate.execute(status -> applyTrades(request.orderId(), trades));
     }
 
-    private ExchangeOrderRequest accept(Long accountId, String stockCode, OrderSide side, OrderType type, long price, long quantity) {
+    private ExchangeOrderRequest accept(Long accountId, String stockCode, OrderSide side, long price, long quantity) {
         Account account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND));
 
-        Order order = Order.create(account, stockCode, side, type, price, quantity);
-        if (order.getType() == OrderType.MARKET && order.isBuy()) {
-            throw new BusinessException(ErrorCode.UNSUPPORTED_MARKET_BUY);
-        }
+        Order order = Order.limit(account, stockCode, side, price, quantity);
         if (order.isBuy()) {
             account.reserve(order.reservedAmountFor(order.getQuantity()));
         }
         orderRepository.save(order);
 
-        return new ExchangeOrderRequest(order.getId(), order.getStockCode(), order.getSide(), order.getType(),
+        return new ExchangeOrderRequest(order.getId(), order.getStockCode(), order.getSide(), OrderType.LIMIT,
                 order.getPrice(), order.getQuantity());
     }
 
@@ -81,9 +78,6 @@ public class OrderService {
 
         Order order = findOrder(orderId);
         order.accept();
-        if (order.getType() == OrderType.MARKET) {
-            order.expireRemaining();
-        }
         return OrderResult.from(order);
     }
 

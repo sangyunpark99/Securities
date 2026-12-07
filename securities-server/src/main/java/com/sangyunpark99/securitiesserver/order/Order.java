@@ -1,7 +1,6 @@
 package com.sangyunpark99.securitiesserver.order;
 
 import com.sangyunpark99.common.OrderSide;
-import com.sangyunpark99.common.OrderType;
 import com.sangyunpark99.securitiesserver.account.Account;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
@@ -18,8 +17,6 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Order {
 
-    private static final long MARKET_PRICE = 0L;
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -34,10 +31,6 @@ public class Order {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private OrderSide side;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private OrderType type;
 
     @Column(nullable = false)
     private long price;
@@ -55,11 +48,10 @@ public class Order {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
-    private Order(Account account, String stockCode, OrderSide side, OrderType type, long price, long quantity, LocalDateTime createdAt) {
+    private Order(Account account, String stockCode, OrderSide side, long price, long quantity, LocalDateTime createdAt) {
         this.account = account;
         this.stockCode = stockCode;
         this.side = side;
-        this.type = type;
         this.price = price;
         this.quantity = quantity;
         this.remainingQuantity = quantity;
@@ -72,24 +64,7 @@ public class Order {
         if(price <= 0) {
             throw new BusinessException(ErrorCode.INVALID_LIMIT_PRICE);
         }
-        return new Order(account, stockCode, side, OrderType.LIMIT, price, quantity, LocalDateTime.now());
-    }
-
-    public static Order market(Account account, String stockCode, OrderSide side, long quantity) {
-        checkCommon(account, stockCode, side, quantity);
-        return new Order(account, stockCode, side, OrderType.MARKET, MARKET_PRICE, quantity, LocalDateTime.now());
-    }
-
-    public static Order create(Account account, String stockCode, OrderSide side, OrderType type, long price, long quantity) {
-        if(type == null) {
-            throw new BusinessException(ErrorCode.ORDER_TYPE_REQUIRED);
-        }
-        if(type == OrderType.MARKET && price != MARKET_PRICE) {
-            throw new BusinessException(ErrorCode.INVALID_MARKET_PRICE);
-        }
-        return type == OrderType.LIMIT
-                ? limit(account, stockCode, side, price, quantity)
-                : market(account, stockCode, side, quantity);
+        return new Order(account, stockCode, side, price, quantity, LocalDateTime.now());
     }
 
     public boolean isBuy() {
@@ -115,12 +90,6 @@ public class Order {
     public void accept() {
         if(status == OrderStatus.PENDING_NEW) {
             this.status = OrderStatus.NEW;
-        }
-    }
-
-    public void expireRemaining() {
-        if(remainingQuantity > 0) {
-            this.status = OrderStatus.EXPIRED;
         }
     }
 
