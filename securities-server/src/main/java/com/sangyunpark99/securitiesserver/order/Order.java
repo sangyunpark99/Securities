@@ -92,6 +92,42 @@ public class Order {
                 : market(account, stockCode, side, quantity);
     }
 
+    public boolean isBuy() {
+        return side == OrderSide.BUY;
+    }
+
+    public long reservedAmountFor(long quantity) {
+        try {
+            return Math.multiplyExact(price, quantity);
+        } catch (ArithmeticException e) {
+            throw new BusinessException(ErrorCode.ORDER_AMOUNT_OVERFLOW);
+        }
+    }
+
+    public void fill(long filledQuantity) {
+        if(filledQuantity <= 0 || filledQuantity > remainingQuantity) {
+            throw new BusinessException(ErrorCode.INVALID_FILL_QUANTITY);
+        }
+        this.remainingQuantity -= filledQuantity;
+        this.status = remainingQuantity == 0 ? OrderStatus.FILLED : OrderStatus.PARTIALLY_FILLED;
+    }
+
+    public void accept() {
+        if(status == OrderStatus.PENDING_NEW) {
+            this.status = OrderStatus.NEW;
+        }
+    }
+
+    public void expireRemaining() {
+        if(remainingQuantity > 0) {
+            this.status = OrderStatus.EXPIRED;
+        }
+    }
+
+    public void reject() {
+        this.status = OrderStatus.REJECTED;
+    }
+
     public long getFilledQuantity() {
         return quantity - remainingQuantity;
     }
