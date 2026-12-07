@@ -17,7 +17,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 @Service
 @RequiredArgsConstructor
@@ -64,7 +69,10 @@ public class OrderService {
     }
 
     private void reject(Long orderId) {
-        Order order = findOrder(orderId);
+        Map<Long, Order> orders = lockOrders(List.of(orderId));
+        lockAccounts(orders.values());
+
+        Order order = getOrder(orders, orderId);
         if (order.isBuy()) {
             order.getAccount().release(order.reservedAmountFor(order.getRemainingQuantity()));
         }
@@ -72,33 +80,67 @@ public class OrderService {
     }
 
     private OrderResult applyTrades(Long orderId, List<TradeEvent> trades) {
+        Map<Long, Order> orders = lockOrders(orderIdsOf(orderId, trades));
+        lockAccounts(orders.values());
+
         for (TradeEvent trade : trades) {
-            applyFill(trade.buyOrderId(), trade);
-            applyFill(trade.sellOrderId(), trade);
+            applyFill(orders.get(trade.buyOrderId()), trade);
+            applyFill(orders.get(trade.sellOrderId()), trade);
         }
 
-        Order order = findOrder(orderId);
+        Order order = getOrder(orders, orderId);
         order.accept();
         return OrderResult.from(order);
     }
 
-    private void applyFill(long orderId, TradeEvent trade) {
-        orderRepository.findById(orderId).ifPresent(order -> {
-            order.fill(trade.quantity());
-            tradeHistoryRepository.save(TradeHistory.of(order, trade.price(), trade.quantity(), trade.timestamp()));
-
-            long amount = multiply(trade.price(), trade.quantity());
-            if (order.isBuy()) {
-                order.getAccount().settleBuy(order.reservedAmountFor(trade.quantity()), amount);
-            } else {
-                order.getAccount().settleSell(amount);
-            }
-        });
+    private static SortedSet<Long> orderIdsOf(Long orderId, List<TradeEvent> trades) {
+        SortedSet<Long> orderIds = new TreeSet<>();
+        orderIds.add(orderId);
+        for (TradeEvent trade : trades) {
+            orderIds.add(trade.buyOrderId());
+            orderIds.add(trade.sellOrderId());
+        }
+        return orderIds;
     }
 
-    private Order findOrder(Long orderId) {
-        return orderRepository.findById(orderId)
-                .orElseThrow(() -> new IllegalStateException("주문이 없습니다: " + orderId));
+    private Map<Long, Order> lockOrders(Collection<Long> sortedOrderIds) {
+        Map<Long, Order> orders = new HashMap<>();
+        for (Long id : sortedOrderIds) {
+            orderRepository.findForUpdateById(id).ifPresent(order -> orders.put(id, order));
+        }
+        return orders;
+    }
+
+    private void lockAccounts(Collection<Order> orders) {
+        orders.stream()
+                .map(order -> order.getAccount().getId())
+                .distinct()
+                .sorted()
+                .forEach(accountRepository::findForUpdateById);
+    }
+
+    private void applyFill(Order order, TradeEvent trade) {
+        if (order == null) {
+            return;
+        }
+
+        order.fill(trade.quantity());
+        tradeHistoryRepository.save(TradeHistory.of(order, trade.price(), trade.quantity(), trade.timestamp()));
+
+        long amount = multiply(trade.price(), trade.quantity());
+        if (order.isBuy()) {
+            order.getAccount().settleBuy(order.reservedAmountFor(trade.quantity()), amount);
+        } else {
+            order.getAccount().settleSell(amount);
+        }
+    }
+
+    private static Order getOrder(Map<Long, Order> orders, Long orderId) {
+        Order order = orders.get(orderId);
+        if (order == null) {
+            throw new IllegalStateException("주문이 없습니다: " + orderId);
+        }
+        return order;
     }
 
     private static long multiply(long price, long quantity) {
