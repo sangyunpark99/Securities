@@ -4,6 +4,8 @@ plugins {
     id 'io.spring.dependency-management'
 }
 
+ext['testcontainers.version'] = '1.21.4'
+
 dependencies {
     implementation project(':common')
     compileOnly 'org.projectlombok:lombok'
