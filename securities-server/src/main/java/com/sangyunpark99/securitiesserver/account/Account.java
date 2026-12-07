@@ -33,6 +33,9 @@ public class Account {
     @Column(nullable = false)
     private long reserved;
 
+    @Version
+    private long version;
+
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
