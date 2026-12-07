@@ -1,12 +1,14 @@
 package com.sangyunpark99.securitiesserver.account.controller;
 
 import com.sangyunpark99.securitiesserver.account.AccountService;
+import com.sangyunpark99.securitiesserver.account.AccountService.DepositResult;
 import com.sangyunpark99.securitiesserver.account.controller.dto.DepositRequest;
 import com.sangyunpark99.securitiesserver.account.controller.dto.DepositResponse;
+import com.sangyunpark99.securitiesserver.auth.JwtAuthenticationFilter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,9 +20,10 @@ public class AccountController {
 
     private final AccountService accountService;
 
-    @PostMapping("/{accountId}/deposit")
-    public DepositResponse deposit(@PathVariable Long accountId, @Valid @RequestBody DepositRequest request) {
-        long balance = accountService.deposit(accountId, request.amount());
-        return new DepositResponse(accountId, balance);
+    @PostMapping("/me/deposit")
+    public DepositResponse deposit(@RequestAttribute(JwtAuthenticationFilter.USER_ID_ATTRIBUTE) Long userId,
+                                   @Valid @RequestBody DepositRequest request) {
+        DepositResult result = accountService.deposit(userId, request.amount());
+        return new DepositResponse(result.accountId(), result.balance());
     }
 }

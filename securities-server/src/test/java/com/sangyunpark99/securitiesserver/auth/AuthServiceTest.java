@@ -38,6 +38,9 @@ class AuthServiceTest {
     @Autowired
     private PasswordHasher passwordHasher;
 
+    @Autowired
+    private JwtProvider jwtProvider;
+
     @MockitoBean
     private AccountNumberGenerator accountNumberGenerator;
 
@@ -99,5 +102,35 @@ class AuthServiceTest {
                 .isInstanceOf(BusinessException.class);
         assertThat(userRepository.count()).isZero();
         assertThat(accountRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("이메일과 비밀번호가 맞으면 사용자 ID가 담긴 토큰을 발급한다")
+    void login_issuesToken() {
+        given(accountNumberGenerator.generate()).willReturn("110-1234-5678");
+        SignUpResult signUp = authService.signUp(EMAIL, NAME, PASSWORD);
+
+        String token = authService.login(EMAIL, PASSWORD);
+
+        assertThat(jwtProvider.parseUserId(token)).isEqualTo(signUp.userId());
+    }
+
+    @Test
+    @DisplayName("비밀번호가 틀리면 INVALID_CREDENTIALS 예외가 발생한다")
+    void login_wrongPassword_throws() {
+        given(accountNumberGenerator.generate()).willReturn("110-1234-5678");
+        authService.signUp(EMAIL, NAME, PASSWORD);
+
+        assertThatThrownBy(() -> authService.login(EMAIL, "wrong-password"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
+    }
+
+    @Test
+    @DisplayName("가입하지 않은 이메일이면 비밀번호가 틀린 경우와 같은 INVALID_CREDENTIALS 예외가 발생한다")
+    void login_unknownEmail_throws() {
+        assertThatThrownBy(() -> authService.login("nobody@example.com", PASSWORD))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
     }
 }

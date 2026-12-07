@@ -12,3 +12,7 @@ exchange:
   base-url: http://localhost:8080
   connect-timeout: 1s
   read-timeout: 5s
+
+jwt:
+  secret: CG69ijINnfmReBgPVk6e364UqIxzkXe4Y3hjG7NWGyY=
+  expiration: 1h

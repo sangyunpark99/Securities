@@ -14,12 +14,15 @@ public class AccountService {
     private final AccountRepository accountRepository;
 
     @Transactional
-    public long deposit(Long accountId, long amount) {
-        Account account = accountRepository.findById(accountId)
+    public DepositResult deposit(Long userId, long amount) {
+        Account account = accountRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND));
 
         account.deposit(amount);
 
-        return account.getBalance();
+        return new DepositResult(account.getId(), account.getBalance());
+    }
+
+    public record DepositResult(Long accountId, long balance) {
     }
 }

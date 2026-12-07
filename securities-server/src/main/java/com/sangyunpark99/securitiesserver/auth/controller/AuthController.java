@@ -2,6 +2,8 @@ package com.sangyunpark99.securitiesserver.auth.controller;
 
 import com.sangyunpark99.securitiesserver.auth.AuthService;
 import com.sangyunpark99.securitiesserver.auth.AuthService.SignUpResult;
+import com.sangyunpark99.securitiesserver.auth.controller.dto.LoginRequest;
+import com.sangyunpark99.securitiesserver.auth.controller.dto.LoginResponse;
 import com.sangyunpark99.securitiesserver.auth.controller.dto.SignUpRequest;
 import com.sangyunpark99.securitiesserver.auth.controller.dto.SignUpResponse;
 import jakarta.validation.Valid;
@@ -25,5 +27,10 @@ public class AuthController {
     public SignUpResponse signUp(@Valid @RequestBody SignUpRequest request) {
         SignUpResult result = authService.signUp(request.email(), request.name(), request.password());
         return new SignUpResponse(result.userId(), result.accountNumber());
+    }
+
+    @PostMapping("/login")
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
+        return new LoginResponse(authService.login(request.email(), request.password()));
     }
 }
