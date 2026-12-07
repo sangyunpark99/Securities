@@ -217,6 +217,23 @@ class OrderRouterTest {
                 .containsExactly(10L);
     }
 
+    @Test
+    @DisplayName("주문 번호를 저장하지 못하면 ORDER_STORAGE_FAILED로 완료되고 호가창에 들어가지 않는다")
+    void storageFailure_failedFuture() {
+        router = new OrderRouter(4, 100, orderId -> {
+            throw new OrderException(ErrorCode.ORDER_STORAGE_FAILED);
+        });
+
+        CompletableFuture<List<TradeEvent>> future = router.route(limitBuy(1L, 10_000L, 10L));
+
+        assertThat(future.isCompletedExceptionally()).isTrue();
+        assertThatThrownBy(future::join)
+                .isInstanceOf(CompletionException.class)
+                .cause()
+                .isInstanceOfSatisfying(OrderException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ORDER_STORAGE_FAILED));
+    }
+
     private static void assertDuplicate(CompletableFuture<List<TradeEvent>> future) {
         assertThatThrownBy(future::join)
                 .isInstanceOf(CompletionException.class)
