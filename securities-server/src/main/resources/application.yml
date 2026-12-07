@@ -1,0 +1,16 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: securities-server
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/securities
+    username: securities
+    password: securities
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
