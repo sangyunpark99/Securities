@@ -1,6 +1,7 @@
 package com.sangyunpark99.securitiesserver.order.controller;
 
 import com.sangyunpark99.common.OrderSide;
+import com.sangyunpark99.securitiesserver.account.Account;
 import com.sangyunpark99.securitiesserver.auth.JwtProvider;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -77,6 +79,20 @@ class OrderControllerTest {
                         .content(ORDER_JSON))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INSUFFICIENT_BALANCE"));
+    }
+
+    @Test
+    @DisplayName("다른 요청과 계좌 수정이 충돌하면 409와 CONCURRENT_UPDATE로 응답한다")
+    void optimisticLockFailure_conflict() throws Exception {
+        given(orderService.placeOrder(anyLong(), anyString(), any(), anyLong(), anyLong()))
+                .willThrow(new ObjectOptimisticLockingFailureException(Account.class, 1L));
+
+        mockMvc.perform(post("/orders")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(ORDER_JSON))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONCURRENT_UPDATE"));
     }
 
     @ParameterizedTest

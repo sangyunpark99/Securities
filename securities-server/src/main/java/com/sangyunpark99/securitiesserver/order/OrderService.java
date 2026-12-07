@@ -55,6 +55,7 @@ public class OrderService {
         Order order = Order.limit(account, stockCode, side, price, quantity);
         if (order.isBuy()) {
             account.reserve(order.reservedAmountFor(order.getQuantity()));
+            accountRepository.flush();
         }
         orderRepository.save(order);
 
