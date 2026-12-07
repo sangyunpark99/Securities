@@ -14,6 +14,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,6 +28,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({MatchingConfig.class, InMemoryOrderIdRegistry.class})
 class OrderControllerTest {
 
+    private static final AtomicLong ORDER_IDS = new AtomicLong();
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -34,7 +38,7 @@ class OrderControllerTest {
     void noOppositeOrder_respondsEmptyArray() throws Exception {
         MvcResult result = mockMvc.perform(post("/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(orderJson(11L, "TEST01", "BUY", "LIMIT", 70_000L, 10L)))
+                        .content(orderJson(nextOrderId(), "TEST01", "BUY", "LIMIT", 70_000L, 10L)))
                 .andExpect(request().asyncStarted())
                 .andExpect(request().asyncResult(hasSize(0)))
                 .andReturn();
@@ -47,13 +51,15 @@ class OrderControllerTest {
     @Test
     @DisplayName("반대편 주문과 체결되면 체결 결과를 JSON으로 응답한다")
     void matched_respondsTradeEvents() throws Exception {
-        order(orderJson(21L, "TEST02", "BUY", "LIMIT", 70_000L, 10L));
+        long buyOrderId = nextOrderId();
+        long sellOrderId = nextOrderId();
+        order(orderJson(buyOrderId, "TEST02", "BUY", "LIMIT", 70_000L, 10L));
 
-        order(orderJson(22L, "TEST02", "SELL", "LIMIT", 70_000L, 10L))
+        order(orderJson(sellOrderId, "TEST02", "SELL", "LIMIT", 70_000L, 10L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].buyOrderId").value(21))
-                .andExpect(jsonPath("$[0].sellOrderId").value(22))
+                .andExpect(jsonPath("$[0].buyOrderId").value(buyOrderId))
+                .andExpect(jsonPath("$[0].sellOrderId").value(sellOrderId))
                 .andExpect(jsonPath("$[0].stockCode").value("TEST02"))
                 .andExpect(jsonPath("$[0].price").value(70_000))
                 .andExpect(jsonPath("$[0].quantity").value(10));
@@ -86,7 +92,7 @@ class OrderControllerTest {
     void unknownOrderSide_badRequest() throws Exception {
         mockMvc.perform(post("/orders")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(orderJson(1L, "TEST04", "BUYY", "LIMIT", 70_000L, 10L)))
+                        .content(orderJson(nextOrderId(), "TEST04", "BUYY", "LIMIT", 70_000L, 10L)))
                 .andExpect(request().asyncNotStarted())
                 .andExpect(status().isBadRequest());
     }
@@ -94,12 +100,13 @@ class OrderControllerTest {
     @Test
     @DisplayName("호가창에 남은 주문을 취소하면 204로 응답하고 이후 체결되지 않는다")
     void cancelRestingOrder_noContent() throws Exception {
-        order(orderJson(51L, "TEST05", "BUY", "LIMIT", 70_000L, 10L));
+        long buyOrderId = nextOrderId();
+        order(orderJson(buyOrderId, "TEST05", "BUY", "LIMIT", 70_000L, 10L));
 
-        cancel(cancelJson(51L, "TEST05"))
+        cancel(cancelJson(buyOrderId, "TEST05"))
                 .andExpect(status().isNoContent());
 
-        order(orderJson(52L, "TEST05", "SELL", "LIMIT", 70_000L, 10L))
+        order(orderJson(nextOrderId(), "TEST05", "SELL", "LIMIT", 70_000L, 10L))
                 .andExpect(status().isOk())
                 .andExpect(content().json("[]"));
     }
@@ -107,7 +114,7 @@ class OrderControllerTest {
     @Test
     @DisplayName("없는 주문을 취소하면 404와 ORDER_NOT_FOUND로 응답한다")
     void cancelUnknownOrder_notFound() throws Exception {
-        cancel(cancelJson(1L, "TEST06"))
+        cancel(cancelJson(nextOrderId(), "TEST06"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
     }
@@ -115,20 +122,22 @@ class OrderControllerTest {
     @Test
     @DisplayName("같은 주문을 두 번 취소하면 두 번째는 404로 응답한다")
     void cancelTwice_secondNotFound() throws Exception {
-        order(orderJson(71L, "TEST07", "BUY", "LIMIT", 70_000L, 10L));
-        cancel(cancelJson(71L, "TEST07")).andExpect(status().isNoContent());
+        long orderId = nextOrderId();
+        order(orderJson(orderId, "TEST07", "BUY", "LIMIT", 70_000L, 10L));
+        cancel(cancelJson(orderId, "TEST07")).andExpect(status().isNoContent());
 
-        cancel(cancelJson(71L, "TEST07"))
+        cancel(cancelJson(orderId, "TEST07"))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     @DisplayName("같은 주문 번호로 다시 주문하면 409와 DUPLICATE_ORDER_ID로 응답한다")
     void duplicateOrderId_conflict() throws Exception {
-        order(orderJson(91L, "TEST09", "BUY", "LIMIT", 70_000L, 10L))
+        long orderId = nextOrderId();
+        order(orderJson(orderId, "TEST09", "BUY", "LIMIT", 70_000L, 10L))
                 .andExpect(status().isOk());
 
-        order(orderJson(91L, "TEST09", "BUY", "LIMIT", 70_000L, 10L))
+        order(orderJson(orderId, "TEST09", "BUY", "LIMIT", 70_000L, 10L))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_ORDER_ID"));
     }
@@ -147,6 +156,10 @@ class OrderControllerTest {
                         .content(body))
                 .andExpect(request().asyncNotStarted())
                 .andExpect(status().isBadRequest());
+    }
+
+    private static long nextOrderId() {
+        return ORDER_IDS.incrementAndGet();
     }
 
     private ResultActions cancel(String body) throws Exception {
