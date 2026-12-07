@@ -114,6 +114,79 @@ class OrderTest {
         assertErrorCode(() -> Order.create(account, STOCK_CODE, OrderSide.BUY, null, 70_000L, 10L), ErrorCode.ORDER_TYPE_REQUIRED);
     }
 
+    @Test
+    @DisplayName("일부 체결되면 PARTIALLY_FILLED, 모두 체결되면 FILLED가 된다")
+    void fill_updatesStatus() {
+        Order order = Order.limit(account, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+
+        order.fill(4L);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PARTIALLY_FILLED);
+        assertThat(order.getRemainingQuantity()).isEqualTo(6L);
+        assertThat(order.getFilledQuantity()).isEqualTo(4L);
+
+        order.fill(6L);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.FILLED);
+        assertThat(order.getRemainingQuantity()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0L, -1L, 11L})
+    @DisplayName("체결 수량이 0 이하이거나 남은 수량보다 많으면 INVALID_FILL_QUANTITY 예외가 발생한다")
+    void invalidFill_throws(long quantity) {
+        Order order = Order.limit(account, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+
+        assertErrorCode(() -> order.fill(quantity), ErrorCode.INVALID_FILL_QUANTITY);
+        assertThat(order.getRemainingQuantity()).isEqualTo(10L);
+    }
+
+    @Test
+    @DisplayName("체결 없이 접수되면 NEW가 되고, 이미 체결된 주문은 접수해도 상태가 바뀌지 않는다")
+    void accept_onlyFromPendingNew() {
+        Order pending = Order.limit(account, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+        pending.accept();
+        assertThat(pending.getStatus()).isEqualTo(OrderStatus.NEW);
+
+        Order filled = Order.limit(account, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+        filled.fill(10L);
+        filled.accept();
+        assertThat(filled.getStatus()).isEqualTo(OrderStatus.FILLED);
+    }
+
+    @Test
+    @DisplayName("남은 수량이 있으면 EXPIRED가 되고, 모두 체결됐으면 FILLED로 남는다")
+    void expireRemaining() {
+        Order partial = Order.market(account, STOCK_CODE, OrderSide.SELL, 10L);
+        partial.fill(4L);
+        partial.expireRemaining();
+        assertThat(partial.getStatus()).isEqualTo(OrderStatus.EXPIRED);
+
+        Order filled = Order.market(account, STOCK_CODE, OrderSide.SELL, 10L);
+        filled.fill(10L);
+        filled.expireRemaining();
+        assertThat(filled.getStatus()).isEqualTo(OrderStatus.FILLED);
+    }
+
+    @Test
+    @DisplayName("거부되면 REJECTED가 된다")
+    void reject() {
+        Order order = Order.limit(account, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+
+        order.reject();
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REJECTED);
+    }
+
+    @Test
+    @DisplayName("묶을 금액은 주문 가격 × 수량이고, long 범위를 넘으면 ORDER_AMOUNT_OVERFLOW 예외가 발생한다")
+    void reservedAmountFor() {
+        Order order = Order.limit(account, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+        assertThat(order.reservedAmountFor(10L)).isEqualTo(700_000L);
+        assertThat(order.reservedAmountFor(3L)).isEqualTo(210_000L);
+
+        Order huge = Order.limit(account, STOCK_CODE, OrderSide.BUY, Long.MAX_VALUE, 2L);
+        assertErrorCode(() -> huge.reservedAmountFor(2L), ErrorCode.ORDER_AMOUNT_OVERFLOW);
+    }
+
     private static void assertErrorCode(ThrowingCallable callable, ErrorCode errorCode) {
         assertThatThrownBy(callable)
                 .isInstanceOfSatisfying(BusinessException.class,
