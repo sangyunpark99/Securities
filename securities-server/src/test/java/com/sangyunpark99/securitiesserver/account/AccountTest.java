@@ -56,4 +56,42 @@ class AccountTest {
                 .isInstanceOfSatisfying(BusinessException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_OWNER_REQUIRED));
     }
+
+    @Test
+    @DisplayName("입금하면 잔고와 주문 가능 금액이 입금액만큼 늘어난다")
+    void deposit_increasesBalance() {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+
+        account.deposit(10_000L);
+        account.deposit(5_000L);
+
+        assertThat(account.getBalance()).isEqualTo(15_000L);
+        assertThat(account.getAvailable()).isEqualTo(15_000L);
+        assertThat(account.getReserved()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0L, -1L, -10_000L})
+    @DisplayName("입금액이 0 이하이면 INVALID_DEPOSIT_AMOUNT 예외가 발생하고 잔고는 그대로다")
+    void nonPositiveAmount_throws(long amount) {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+        account.deposit(1_000L);
+
+        assertThatThrownBy(() -> account.deposit(amount))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_DEPOSIT_AMOUNT));
+        assertThat(account.getBalance()).isEqualTo(1_000L);
+    }
+
+    @Test
+    @DisplayName("입금 후 잔고가 long 범위를 넘으면 BALANCE_LIMIT_EXCEEDED 예외가 발생하고 잔고는 그대로다")
+    void overflow_throws() {
+        Account account = Account.open(user, ACCOUNT_NUMBER);
+        account.deposit(Long.MAX_VALUE);
+
+        assertThatThrownBy(() -> account.deposit(1L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BALANCE_LIMIT_EXCEEDED));
+        assertThat(account.getBalance()).isEqualTo(Long.MAX_VALUE);
+    }
 }
