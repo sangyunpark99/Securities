@@ -29,9 +29,9 @@ public class OrderService {
     private final ExchangeClient exchangeClient;
     private final TransactionTemplate transactionTemplate;
 
-    public OrderResult placeOrder(Long accountId, String stockCode, OrderSide side, long price, long quantity) {
+    public OrderResult placeOrder(Long userId, String stockCode, OrderSide side, long price, long quantity) {
         ExchangeOrderRequest request = transactionTemplate.execute(status ->
-                accept(accountId, stockCode, side, price, quantity));
+                accept(userId, stockCode, side, price, quantity));
 
         List<TradeEvent> trades;
         try {
@@ -48,8 +48,8 @@ public class OrderService {
         return transactionTemplate.execute(status -> applyTrades(request.orderId(), trades));
     }
 
-    private ExchangeOrderRequest accept(Long accountId, String stockCode, OrderSide side, long price, long quantity) {
-        Account account = accountRepository.findById(accountId)
+    private ExchangeOrderRequest accept(Long userId, String stockCode, OrderSide side, long price, long quantity) {
+        Account account = accountRepository.findByUserId(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND));
 
         Order order = Order.limit(account, stockCode, side, price, quantity);
