@@ -16,6 +16,7 @@ public enum ErrorCode {
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 토큰입니다."),
     ACCOUNT_NUMBER_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "계좌 번호를 생성하지 못했습니다."),
     ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "계좌를 찾을 수 없습니다."),
+    CONCURRENT_UPDATE(HttpStatus.CONFLICT, "다른 요청과 동시에 처리되어 반영하지 못했습니다. 다시 시도해 주세요."),
     INVALID_DEPOSIT_AMOUNT(HttpStatus.BAD_REQUEST, "입금액은 0보다 커야 합니다."),
     BALANCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "잔고가 허용 범위를 넘습니다."),
     ORDER_ACCOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "주문 계좌는 비어 있을 수 없습니다."),
