@@ -22,11 +22,15 @@ public enum ErrorCode {
     INVALID_ORDER_QUANTITY(HttpStatus.BAD_REQUEST, "주문 수량은 0보다 커야 합니다."),
     INVALID_LIMIT_PRICE(HttpStatus.BAD_REQUEST, "지정가 주문의 가격은 0보다 커야 합니다."),
     INVALID_MARKET_PRICE(HttpStatus.BAD_REQUEST, "시장가 주문은 가격을 지정할 수 없습니다."),
+    UNSUPPORTED_MARKET_BUY(HttpStatus.BAD_REQUEST, "시장가 매수 주문은 아직 지원하지 않습니다."),
     INVALID_AMOUNT(HttpStatus.BAD_REQUEST, "금액은 0보다 커야 합니다."),
     ORDER_AMOUNT_OVERFLOW(HttpStatus.BAD_REQUEST, "주문 금액이 허용 범위를 넘습니다."),
     INSUFFICIENT_BALANCE(HttpStatus.BAD_REQUEST, "주문 가능 금액이 부족합니다."),
     RESERVED_AMOUNT_EXCEEDED(HttpStatus.INTERNAL_SERVER_ERROR, "묶인 금액보다 많이 풀 수 없습니다."),
-    INVALID_FILL_QUANTITY(HttpStatus.INTERNAL_SERVER_ERROR, "체결 수량이 남은 수량보다 많습니다.");
+    INVALID_FILL_QUANTITY(HttpStatus.INTERNAL_SERVER_ERROR, "체결 수량이 남은 수량보다 많습니다."),
+    ORDER_REJECTED_BY_EXCHANGE(HttpStatus.TOO_MANY_REQUESTS, "거래소가 주문을 받지 않았습니다. 잠시 후 다시 시도해 주세요."),
+    EXCHANGE_REJECTED_ORDER(HttpStatus.BAD_REQUEST, "거래소가 주문을 거부했습니다."),
+    EXCHANGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "거래소 응답을 받지 못했습니다. 주문 상태를 확인해 주세요.");
 
     private final HttpStatus status;
     private final String message;
