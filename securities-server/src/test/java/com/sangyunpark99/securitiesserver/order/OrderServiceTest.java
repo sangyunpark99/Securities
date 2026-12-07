@@ -6,6 +6,8 @@ import com.sangyunpark99.securitiesserver.account.Account;
 import com.sangyunpark99.securitiesserver.account.repository.AccountRepository;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
+import com.sangyunpark99.securitiesserver.holding.Holding;
+import com.sangyunpark99.securitiesserver.holding.repository.HoldingRepository;
 import com.sangyunpark99.securitiesserver.order.OrderService.OrderResult;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeCallFailedException;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeClient;
@@ -56,6 +58,9 @@ class OrderServiceTest {
     @Autowired
     private TradeHistoryRepository tradeHistoryRepository;
 
+    @Autowired
+    private HoldingRepository holdingRepository;
+
     @MockitoBean
     private ExchangeClient exchangeClient;
 
@@ -73,6 +78,7 @@ class OrderServiceTest {
     void tearDown() {
         tradeHistoryRepository.deleteAll();
         orderRepository.deleteAll();
+        holdingRepository.deleteAll();
         accountRepository.deleteAll();
         userRepository.deleteAll();
     }
@@ -136,6 +142,7 @@ class OrderServiceTest {
         OrderResult resting = orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
 
         Account seller = createAccount("seller@example.com", "110-0000-0002", 0L);
+        giveHoldings(seller, 10L);
         given(exchangeClient.placeOrder(any())).willAnswer(invocation -> {
             ExchangeOrderRequest request = invocation.getArgument(0);
             return List.of(new TradeEvent(resting.orderId(), request.orderId(), STOCK_CODE, 70_000L, 10L, System.currentTimeMillis()));
@@ -149,6 +156,74 @@ class OrderServiceTest {
         assertThat(buyer.getReserved()).isZero();
         assertThat(buyer.getBalance()).isEqualTo(1_000_000L - 700_000L);
         assertThat(accountRepository.findById(seller.getId()).orElseThrow().getBalance()).isEqualTo(700_000L);
+        assertThat(holding(seller.getId()).getQuantity()).isZero();
+        assertThat(holding(seller.getId()).getReservedQuantity()).isZero();
+        assertThat(holding(accountId).getQuantity()).isEqualTo(10L);
+    }
+
+    @Test
+    @DisplayName("매수가 체결되면 처음 사는 종목도 보유 주식이 생기고 체결 수량만큼 늘어난다")
+    void buyFilled_holdingsAdded() {
+        given(exchangeClient.placeOrder(any())).willAnswer(invocation -> {
+            ExchangeOrderRequest request = invocation.getArgument(0);
+            return List.of(new TradeEvent(request.orderId(), OTHER_ORDER_ID, STOCK_CODE, 70_000L, 4L, System.currentTimeMillis()));
+        });
+
+        orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+
+        Holding holding = holding(accountId);
+        assertThat(holding.getQuantity()).isEqualTo(4L);
+        assertThat(holding.getReservedQuantity()).isZero();
+    }
+
+    @Test
+    @DisplayName("매도 주문을 접수하면 주문 수량만큼 보유 주식이 묶인다")
+    void sellAccepted_holdingsReserved() {
+        giveHoldings(account(), 10L);
+        given(exchangeClient.placeOrder(any())).willReturn(List.of());
+
+        OrderResult result = orderService.placeOrder(userId, STOCK_CODE, OrderSide.SELL, 70_000L, 4L);
+
+        assertThat(result.status()).isEqualTo(OrderStatus.NEW);
+        Holding holding = holding(accountId);
+        assertThat(holding.getReservedQuantity()).isEqualTo(4L);
+        assertThat(holding.getAvailableQuantity()).isEqualTo(6L);
+    }
+
+    @Test
+    @DisplayName("보유 주식이 없으면 INSUFFICIENT_HOLDINGS로 거부되고 주문 저장도 거래소 호출도 없다")
+    void sellWithoutHoldings_rejected() {
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.SELL, 70_000L, 1L),
+                ErrorCode.INSUFFICIENT_HOLDINGS);
+
+        assertThat(orderRepository.count()).isZero();
+        verify(exchangeClient, never()).placeOrder(any());
+    }
+
+    @Test
+    @DisplayName("매도 가능 수량보다 많이 팔면 INSUFFICIENT_HOLDINGS로 거부되고 묶인 수량은 그대로다")
+    void sellMoreThanAvailable_rejected() {
+        giveHoldings(account(), 5L);
+
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.SELL, 70_000L, 6L),
+                ErrorCode.INSUFFICIENT_HOLDINGS);
+
+        assertThat(orderRepository.count()).isZero();
+        assertThat(holding(accountId).getReservedQuantity()).isZero();
+    }
+
+    @Test
+    @DisplayName("거래소가 매도 주문을 거부하면 묶었던 보유 주식이 풀린다")
+    void sellRejectedByExchange_holdingsReleased() {
+        giveHoldings(account(), 10L);
+        given(exchangeClient.placeOrder(any())).willThrow(new ExchangeRejectedException(
+                HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad Request", null, null, null)));
+
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.SELL, 70_000L, 4L),
+                ErrorCode.EXCHANGE_REJECTED_ORDER);
+
+        assertThat(orderRepository.findAll()).extracting(Order::getStatus).containsExactly(OrderStatus.REJECTED);
+        assertThat(holding(accountId).getReservedQuantity()).isZero();
     }
 
     @Test
@@ -214,6 +289,16 @@ class OrderServiceTest {
             account.deposit(deposit);
         }
         return accountRepository.save(account);
+    }
+
+    private void giveHoldings(Account account, long quantity) {
+        Holding holding = Holding.open(account, STOCK_CODE);
+        holding.add(quantity);
+        holdingRepository.save(holding);
+    }
+
+    private Holding holding(Long accountId) {
+        return holdingRepository.findByAccountIdAndStockCode(accountId, STOCK_CODE).orElseThrow();
     }
 
     private Account account() {
