@@ -30,8 +30,12 @@ public class OrderRouter{
     }
 
     public CompletableFuture<List<TradeEvent>> route(OrderCommand command) {
-        if(!orderIdRegistry.register(command.orderId())) {
-            return CompletableFuture.failedFuture(new OrderException(ErrorCode.DUPLICATE_ORDER_ID));
+        try {
+            if(!orderIdRegistry.register(command.orderId())) {
+                return CompletableFuture.failedFuture(new OrderException(ErrorCode.DUPLICATE_ORDER_ID));
+            }
+        } catch (OrderException e) {
+            return CompletableFuture.failedFuture(e);
         }
 
         int index = Math.floorMod(command.stockCode().hashCode(), workers.length);
