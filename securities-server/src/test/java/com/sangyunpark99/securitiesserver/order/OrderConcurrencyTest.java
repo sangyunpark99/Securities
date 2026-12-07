@@ -1,10 +1,13 @@
 package com.sangyunpark99.securitiesserver.order;
 
 import com.sangyunpark99.common.OrderSide;
+import com.sangyunpark99.common.TradeEvent;
 import com.sangyunpark99.securitiesserver.account.Account;
 import com.sangyunpark99.securitiesserver.account.repository.AccountRepository;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
+import com.sangyunpark99.securitiesserver.order.OrderService.OrderResult;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeClient;
+import com.sangyunpark99.securitiesserver.order.exchange.ExchangeOrderRequest;
 import com.sangyunpark99.securitiesserver.order.repository.OrderRepository;
 import com.sangyunpark99.securitiesserver.order.repository.TradeHistoryRepository;
 import com.sangyunpark99.securitiesserver.user.User;
@@ -35,6 +38,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntConsumer;
 
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.ArgumentMatchers.any;
@@ -100,7 +104,7 @@ class OrderConcurrencyTest {
     @DisplayName("동시에 주문해도 묶인 금액은 접수된 주문 금액의 합과 같고, 데드락 없이 충돌한 주문만 실패한다")
     void concurrentBuys_reserveOnlyAffordableAmount() throws Exception {
         Map<String, AtomicInteger> outcomes = runConcurrently(THREADS,
-                () -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, PRICE, 1L));
+                i -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, PRICE, 1L));
 
         Account account = accountRepository.findById(accountId).orElseThrow();
         long acceptedOrders = orderRepository.count();
@@ -125,6 +129,58 @@ class OrderConcurrencyTest {
         });
     }
 
+    @Test
+    @DisplayName("호가창의 매도 주문 하나에 여러 매수가 동시에 체결되면 모든 체결이 매도 주문과 매도자 계좌에 반영된다")
+    void concurrentFills_onSameRestingOrder_allSettled() throws Exception {
+        User seller = userRepository.save(User.create("seller@example.com", "김매도", "hashed-password"));
+        Account sellerAccount = accountRepository.save(Account.open(seller, "110-0000-0002"));
+        OrderResult resting = orderService.placeOrder(seller.getId(), STOCK_CODE, OrderSide.SELL, PRICE, THREADS);
+
+        List<Long> buyerIds = new ArrayList<>();
+        for (int i = 0; i < THREADS; i++) {
+            User buyer = userRepository.save(User.create("buyer" + i + "@example.com", "매수자" + i, "hashed-password"));
+            Account buyerAccount = Account.open(buyer, String.format("110-0001-%04d", i));
+            buyerAccount.deposit(PRICE);
+            accountRepository.save(buyerAccount);
+            buyerIds.add(buyer.getId());
+        }
+
+        given(exchangeClient.placeOrder(any())).willAnswer(invocation -> {
+            ExchangeOrderRequest request = invocation.getArgument(0);
+            return List.of(new TradeEvent(request.orderId(), resting.orderId(), STOCK_CODE, PRICE, 1L,
+                    System.currentTimeMillis()));
+        });
+
+        Map<String, AtomicInteger> outcomes = runConcurrently(THREADS,
+                i -> orderService.placeOrder(buyerIds.get(i), STOCK_CODE, OrderSide.BUY, PRICE, 1L));
+
+        Order sellOrder = orderRepository.findById(resting.orderId()).orElseThrow();
+        Account settledSeller = accountRepository.findById(sellerAccount.getId()).orElseThrow();
+        int sellTrades = tradeHistoryRepository.findByOrderId(resting.orderId()).size();
+
+        System.out.printf("[동시 체결 %d건] 결과=%s, 매도 주문 상태=%s, 남은 수량=%d, 매도자 잔고=%d, 매도 체결 내역=%d%n",
+                THREADS, outcomes, sellOrder.getStatus(), sellOrder.getRemainingQuantity(),
+                settledSeller.getBalance(), sellTrades);
+        System.out.println(latestDeadlock());
+
+        assertSoftly(softly -> {
+            softly.assertThat(outcomes.keySet())
+                    .as("거래소에서 체결된 주문은 모두 반영되어야 한다")
+                    .containsOnly("SUCCESS");
+            softly.assertThat(sellOrder.getRemainingQuantity())
+                    .as("매도 주문의 남은 수량은 체결된 수량만큼 줄어야 한다")
+                    .isZero();
+            softly.assertThat(sellOrder.getStatus())
+                    .isEqualTo(OrderStatus.FILLED);
+            softly.assertThat(settledSeller.getBalance())
+                    .as("매도자 잔고는 체결 금액의 합만큼 늘어야 한다")
+                    .isEqualTo(THREADS * PRICE);
+            softly.assertThat(sellTrades)
+                    .as("매도 주문의 체결 내역은 체결 건수와 같아야 한다")
+                    .isEqualTo(THREADS);
+        });
+    }
+
     private static String latestDeadlock() throws Exception {
         try (Connection connection = DriverManager.getConnection(mysql.getJdbcUrl(), "root", mysql.getPassword());
              Statement statement = connection.createStatement();
@@ -141,7 +197,7 @@ class OrderConcurrencyTest {
         }
     }
 
-    private static Map<String, AtomicInteger> runConcurrently(int threads, Runnable task) throws Exception {
+    private static Map<String, AtomicInteger> runConcurrently(int threads, IntConsumer task) throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(threads);
         CountDownLatch ready = new CountDownLatch(threads);
         CountDownLatch start = new CountDownLatch(1);
@@ -149,12 +205,13 @@ class OrderConcurrencyTest {
 
         List<Future<?>> futures = new ArrayList<>();
         for (int i = 0; i < threads; i++) {
+            int index = i;
             futures.add(executor.submit(() -> {
                 ready.countDown();
                 start.await();
                 String outcome;
                 try {
-                    task.run();
+                    task.accept(index);
                     outcome = "SUCCESS";
                 } catch (BusinessException e) {
                     outcome = e.getErrorCode().name();
