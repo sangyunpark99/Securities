@@ -14,7 +14,14 @@ public enum ErrorCode {
     ACCOUNT_NUMBER_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "계좌 번호를 생성하지 못했습니다."),
     ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "계좌를 찾을 수 없습니다."),
     INVALID_DEPOSIT_AMOUNT(HttpStatus.BAD_REQUEST, "입금액은 0보다 커야 합니다."),
-    BALANCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "잔고가 허용 범위를 넘습니다.");
+    BALANCE_LIMIT_EXCEEDED(HttpStatus.BAD_REQUEST, "잔고가 허용 범위를 넘습니다."),
+    ORDER_ACCOUNT_REQUIRED(HttpStatus.BAD_REQUEST, "주문 계좌는 비어 있을 수 없습니다."),
+    INVALID_STOCK_CODE(HttpStatus.BAD_REQUEST, "종목 코드는 비어 있을 수 없습니다."),
+    ORDER_SIDE_REQUIRED(HttpStatus.BAD_REQUEST, "매수/매도 구분은 비어 있을 수 없습니다."),
+    ORDER_TYPE_REQUIRED(HttpStatus.BAD_REQUEST, "주문 유형은 비어 있을 수 없습니다."),
+    INVALID_ORDER_QUANTITY(HttpStatus.BAD_REQUEST, "주문 수량은 0보다 커야 합니다."),
+    INVALID_LIMIT_PRICE(HttpStatus.BAD_REQUEST, "지정가 주문의 가격은 0보다 커야 합니다."),
+    INVALID_MARKET_PRICE(HttpStatus.BAD_REQUEST, "시장가 주문은 가격을 지정할 수 없습니다.");
 
     private final HttpStatus status;
     private final String message;
