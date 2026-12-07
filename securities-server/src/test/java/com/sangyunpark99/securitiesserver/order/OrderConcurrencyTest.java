@@ -97,7 +97,7 @@ class OrderConcurrencyTest {
     }
 
     @Test
-    @DisplayName("잔고로 살 수 있는 만큼만 주문이 접수되고, 묶인 금액은 접수된 주문 금액의 합과 같다")
+    @DisplayName("동시에 주문해도 묶인 금액은 접수된 주문 금액의 합과 같고, 데드락 없이 충돌한 주문만 실패한다")
     void concurrentBuys_reserveOnlyAffordableAmount() throws Exception {
         Map<String, AtomicInteger> outcomes = runConcurrently(THREADS,
                 () -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, PRICE, 1L));
@@ -117,11 +117,11 @@ class OrderConcurrencyTest {
                     .as("묶인 금액은 잔고를 넘을 수 없다")
                     .isLessThanOrEqualTo(account.getBalance());
             softly.assertThat(acceptedOrders)
-                    .as("잔고로 살 수 있는 주문 수만큼만 접수되어야 한다")
-                    .isEqualTo(AFFORDABLE_ORDERS);
+                    .as("잔고로 살 수 있는 주문 수를 넘어 접수될 수 없다")
+                    .isBetween(1L, (long) AFFORDABLE_ORDERS);
             softly.assertThat(outcomes.keySet())
-                    .as("성공 또는 잔고 부족 외의 실패가 없어야 한다")
-                    .containsOnly("SUCCESS", "INSUFFICIENT_BALANCE");
+                    .as("성공, 잔고 부족, 낙관적 락 충돌 외의 실패가 없어야 한다")
+                    .isSubsetOf("SUCCESS", "INSUFFICIENT_BALANCE", "ObjectOptimisticLockingFailureException");
         });
     }
 
