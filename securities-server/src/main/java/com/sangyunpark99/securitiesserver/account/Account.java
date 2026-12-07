@@ -50,6 +50,18 @@ public class Account {
         return new Account(accountNumber, user, LocalDateTime.now());
     }
 
+    public void deposit(long amount) {
+        if(amount <= 0) {
+            throw new BusinessException(ErrorCode.INVALID_DEPOSIT_AMOUNT);
+        }
+
+        try {
+            this.balance = Math.addExact(this.balance, amount);
+        } catch (ArithmeticException e) {
+            throw new BusinessException(ErrorCode.BALANCE_LIMIT_EXCEEDED);
+        }
+    }
+
     public long getAvailable() {
         return balance - reserved;
     }
