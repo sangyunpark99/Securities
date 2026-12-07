@@ -23,7 +23,7 @@ public class OrderController {
     @ResponseStatus(HttpStatus.CREATED)
     public OrderResponse placeOrder(@PathVariable Long accountId, @Valid @RequestBody PlaceOrderRequest request) {
         OrderResult result = orderService.placeOrder(accountId, request.stockCode(), request.orderSide(),
-                request.orderType(), request.price(), request.quantity());
+                request.price(), request.quantity());
         return new OrderResponse(result.orderId(), result.status(), result.filledQuantity(), result.remainingQuantity());
     }
 }
