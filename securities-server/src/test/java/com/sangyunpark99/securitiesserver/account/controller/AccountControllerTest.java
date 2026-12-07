@@ -1,6 +1,8 @@
 package com.sangyunpark99.securitiesserver.account.controller;
 
 import com.sangyunpark99.securitiesserver.account.AccountService;
+import com.sangyunpark99.securitiesserver.account.AccountService.DepositResult;
+import com.sangyunpark99.securitiesserver.auth.JwtProvider;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -9,6 +11,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,20 +26,27 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AccountController.class)
+@Import(JwtProvider.class)
 class AccountControllerTest {
+
+    private static final long USER_ID = 7L;
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JwtProvider jwtProvider;
 
     @MockitoBean
     private AccountService accountService;
 
     @Test
-    @DisplayName("입금에 성공하면 200과 계좌 ID, 바뀐 잔고로 응답한다")
+    @DisplayName("입금에 성공하면 200과 토큰 사용자의 계좌 ID, 바뀐 잔고로 응답한다")
     void deposit_ok() throws Exception {
-        given(accountService.deposit(1L, 10_000L)).willReturn(15_000L);
+        given(accountService.deposit(USER_ID, 10_000L)).willReturn(new DepositResult(1L, 15_000L));
 
-        mockMvc.perform(post("/accounts/1/deposit")
+        mockMvc.perform(post("/accounts/me/deposit")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":10000}"))
                 .andExpect(status().isOk())
@@ -44,12 +55,13 @@ class AccountControllerTest {
     }
 
     @Test
-    @DisplayName("없는 계좌면 404와 ACCOUNT_NOT_FOUND로 응답한다")
+    @DisplayName("계좌가 없으면 404와 ACCOUNT_NOT_FOUND로 응답한다")
     void unknownAccount_notFound() throws Exception {
         given(accountService.deposit(anyLong(), anyLong()))
                 .willThrow(new BusinessException(ErrorCode.ACCOUNT_NOT_FOUND));
 
-        mockMvc.perform(post("/accounts/999/deposit")
+        mockMvc.perform(post("/accounts/me/deposit")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\":10000}"))
                 .andExpect(status().isNotFound())
@@ -60,11 +72,41 @@ class AccountControllerTest {
     @ValueSource(strings = {"{}", "{\"amount\":0}", "{\"amount\":-1}"})
     @DisplayName("입금액이 없거나 0 이하이면 서비스를 호출하지 않고 400으로 응답한다")
     void invalidAmount_badRequest(String body) throws Exception {
-        mockMvc.perform(post("/accounts/1/deposit")
+        mockMvc.perform(post("/accounts/me/deposit")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest());
 
         verify(accountService, never()).deposit(anyLong(), anyLong());
+    }
+
+    @Test
+    @DisplayName("토큰이 없으면 서비스를 호출하지 않고 401과 UNAUTHORIZED로 응답한다")
+    void noToken_unauthorized() throws Exception {
+        mockMvc.perform(post("/accounts/me/deposit")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":10000}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        verify(accountService, never()).deposit(anyLong(), anyLong());
+    }
+
+    @Test
+    @DisplayName("토큰이 유효하지 않으면 서비스를 호출하지 않고 401과 INVALID_TOKEN으로 응답한다")
+    void invalidToken_unauthorized() throws Exception {
+        mockMvc.perform(post("/accounts/me/deposit")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":10000}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
+
+        verify(accountService, never()).deposit(anyLong(), anyLong());
+    }
+
+    private String bearer() {
+        return "Bearer " + jwtProvider.issue(USER_ID);
     }
 }
