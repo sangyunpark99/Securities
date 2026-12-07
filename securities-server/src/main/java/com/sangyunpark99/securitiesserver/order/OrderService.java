@@ -7,6 +7,8 @@ import com.sangyunpark99.securitiesserver.account.Account;
 import com.sangyunpark99.securitiesserver.account.repository.AccountRepository;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
+import com.sangyunpark99.securitiesserver.holding.Holding;
+import com.sangyunpark99.securitiesserver.holding.repository.HoldingRepository;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeCallFailedException;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeClient;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeOrderRequest;
@@ -31,6 +33,7 @@ public class OrderService {
     private final AccountRepository accountRepository;
     private final OrderRepository orderRepository;
     private final TradeHistoryRepository tradeHistoryRepository;
+    private final HoldingRepository holdingRepository;
     private final ExchangeClient exchangeClient;
     private final TransactionTemplate transactionTemplate;
 
@@ -61,6 +64,10 @@ public class OrderService {
         if (order.isBuy()) {
             account.reserve(order.reservedAmountFor(order.getQuantity()));
             accountRepository.flush();
+        } else {
+            holdingRepository.findByAccountIdAndStockCode(account.getId(), stockCode)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.INSUFFICIENT_HOLDINGS))
+                    .reserve(order.getQuantity());
         }
         orderRepository.save(order);
 
@@ -75,6 +82,8 @@ public class OrderService {
         Order order = getOrder(orders, orderId);
         if (order.isBuy()) {
             order.getAccount().release(order.reservedAmountFor(order.getRemainingQuantity()));
+        } else {
+            holdingOf(order).release(order.getRemainingQuantity());
         }
         order.reject();
     }
@@ -130,9 +139,21 @@ public class OrderService {
         long amount = multiply(trade.price(), trade.quantity());
         if (order.isBuy()) {
             order.getAccount().settleBuy(order.reservedAmountFor(trade.quantity()), amount);
+            holdingOrOpen(order).add(trade.quantity());
         } else {
+            holdingOf(order).settleSell(trade.quantity());
             order.getAccount().settleSell(amount);
         }
+    }
+
+    private Holding holdingOf(Order order) {
+        return holdingRepository.findByAccountIdAndStockCode(order.getAccount().getId(), order.getStockCode())
+                .orElseThrow(() -> new IllegalStateException("보유 주식이 없습니다: " + order.getId()));
+    }
+
+    private Holding holdingOrOpen(Order order) {
+        return holdingRepository.findByAccountIdAndStockCode(order.getAccount().getId(), order.getStockCode())
+                .orElseGet(() -> holdingRepository.save(Holding.open(order.getAccount(), order.getStockCode())));
     }
 
     private static Order getOrder(Map<Long, Order> orders, Long orderId) {
