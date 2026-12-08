@@ -48,6 +48,8 @@ public class Order {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
+    private LocalDateTime exchangeReceivedAt;
+
     private Order(Account account, String stockCode, OrderSide side, long price, long quantity, LocalDateTime createdAt) {
         this.account = account;
         this.stockCode = stockCode;
@@ -65,6 +67,10 @@ public class Order {
             throw new BusinessException(ErrorCode.INVALID_LIMIT_PRICE);
         }
         return new Order(account, stockCode, side, price, quantity, LocalDateTime.now());
+    }
+
+    public void markExchangeReceived() {
+        this.exchangeReceivedAt = LocalDateTime.now();
     }
 
     public boolean isBuy() {
