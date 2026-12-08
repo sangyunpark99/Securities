@@ -23,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -156,6 +157,29 @@ class PendingOrderReconcilerTest {
 
         verify(exchangeClient, never()).inquire(anyLong());
         assertThat(order(orderId).getStatus()).isEqualTo(OrderStatus.PENDING_NEW);
+    }
+
+    @Test
+    @DisplayName("한 주문을 정리하다 예외가 나도 다음 주문은 계속 정리한다")
+    void failedOrder_nextOrderStillReconciled() {
+        given(exchangeClient.placeOrder(any())).willThrow(new ExchangeCallFailedException(new ResourceAccessException("timeout")));
+        placeIgnoringFailure();
+        placeIgnoringFailure();
+        List<Long> orderIds = orderRepository.findAll().stream().map(Order::getId).sorted().toList();
+        Long failingOrderId = orderIds.get(0);
+        Long nextOrderId = orderIds.get(1);
+        given(exchangeClient.inquire(failingOrderId)).willThrow(new IllegalStateException("unexpected"));
+        given(exchangeClient.inquire(nextOrderId)).willReturn(ExchangeReceiptStatus.UNKNOWN);
+
+        reconciler.reconcile(LocalDateTime.now().plusSeconds(20));
+
+        assertThat(order(failingOrderId).getStatus()).isEqualTo(OrderStatus.PENDING_NEW);
+        assertThat(order(nextOrderId).getStatus()).isEqualTo(OrderStatus.REJECTED);
+    }
+
+    private void placeIgnoringFailure() {
+        assertThatThrownBy(() -> orderService.placeOrder(account.getUser().getId(), STOCK_CODE, OrderSide.BUY, 70_000L, 1L))
+                .isInstanceOf(BusinessException.class);
     }
 
     private Long pendingOrder(OrderSide side, long quantity) {
