@@ -45,6 +45,9 @@ public class OrderService {
         try {
             trades = exchangeClient.placeOrder(request);
         } catch (ExchangeRejectedException e) {
+            if (e.isConflict()) {
+                throw new BusinessException(ErrorCode.EXCHANGE_UNAVAILABLE);
+            }
             transactionTemplate.executeWithoutResult(status -> reject(request.orderId()));
             throw new BusinessException(e.isTooManyRequests()
                     ? ErrorCode.ORDER_REJECTED_BY_EXCHANGE
