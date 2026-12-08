@@ -15,7 +15,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Order> findForUpdateById(Long id);
 
-    long countByStatus(OrderStatus status);
+    long countByStatusAndExchangeReceivedAtIsNull(OrderStatus status);
+
+    long countByStatusAndExchangeReceivedAtIsNotNull(OrderStatus status);
 
     List<Order> findTop100ByStatusAndExchangeReceivedAtIsNullAndCreatedAtBeforeOrderByIdAsc(OrderStatus status, LocalDateTime createdAt);
 }
