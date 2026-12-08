@@ -4,6 +4,7 @@ import com.sangyunpark99.exchangeserver.exception.ErrorCode;
 import com.sangyunpark99.exchangeserver.exception.OrderException;
 import com.sangyunpark99.exchangeserver.order.OrderAcceptService;
 import com.sangyunpark99.exchangeserver.order.OrderRouter;
+import com.sangyunpark99.exchangeserver.order.ResponseDelay;
 import com.sangyunpark99.exchangeserver.order.ReceivedOrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(OrderController.class)
-@Import(OrderAcceptService.class)
+@Import({OrderAcceptService.class, ResponseDelay.class})
 class OrderControllerExceptionTest {
 
     private static final String ORDER_JSON = """

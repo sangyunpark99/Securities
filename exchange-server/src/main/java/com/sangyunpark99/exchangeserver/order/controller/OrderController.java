@@ -5,6 +5,7 @@ import com.sangyunpark99.exchangeserver.order.OrderCommand;
 import com.sangyunpark99.exchangeserver.order.OrderAcceptService;
 import com.sangyunpark99.exchangeserver.order.OrderRouter;
 import com.sangyunpark99.exchangeserver.order.ReceivedOrderService;
+import com.sangyunpark99.exchangeserver.order.ResponseDelay;
 import com.sangyunpark99.exchangeserver.order.controller.dto.CancelRequest;
 import com.sangyunpark99.exchangeserver.order.controller.dto.InquiryResponse;
 import com.sangyunpark99.exchangeserver.order.controller.dto.OrderRequest;
@@ -24,6 +25,7 @@ public class OrderController {
     private final OrderRouter orderRouter;
     private final ReceivedOrderService receivedOrderService;
     private final OrderAcceptService orderAcceptService;
+    private final ResponseDelay responseDelay;
 
     @PostMapping
     public CompletableFuture<List<TradeEvent>> order(@Valid @RequestBody OrderRequest request) {
@@ -38,7 +40,7 @@ public class OrderController {
                 System.currentTimeMillis()
         );
 
-        return orderAcceptService.accept(command);
+        return responseDelay.apply(orderAcceptService.accept(command));
     }
 
     @PostMapping("/{orderId}/inquiry")

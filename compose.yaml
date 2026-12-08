@@ -42,6 +42,7 @@ services:
     container_name: exchange-server
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://exchange-mysql:3306/exchange
+      ENGINE_RESPONSEDELAY: ${EXCHANGE_RESPONSE_DELAY:-0ms}
     ports:
       - "8080:8080"
     depends_on:

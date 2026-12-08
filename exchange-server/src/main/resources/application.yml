@@ -30,6 +30,7 @@ management:
         http.server.requests: true
 
 engine:
+  response-delay: 0ms
   worker-count: 1
 
 logging:
