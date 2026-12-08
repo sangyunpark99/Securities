@@ -10,10 +10,12 @@ import java.util.concurrent.*;
 
 public class MatchingWorker {
 
+    private final String name;
     private final ThreadPoolExecutor executor;
     private final HashMap<String, OrderBook> books = new HashMap<>();
 
     public MatchingWorker(String name, int queueCapacity) {
+        this.name = name;
         this.executor = new ThreadPoolExecutor(1, 1,
                 0L,
                 TimeUnit.MILLISECONDS,
@@ -21,6 +23,14 @@ public class MatchingWorker {
                 runnable -> new Thread(runnable, name),
                 new ThreadPoolExecutor.AbortPolicy()
         );
+    }
+
+    public String name() {
+        return name;
+    }
+
+    public int queueSize() {
+        return executor.getQueue().size();
     }
 
     public CompletableFuture<List<TradeEvent>> submit(OrderCommand orderCommand) {
