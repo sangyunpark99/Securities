@@ -5,9 +5,10 @@ spring:
     username: sa
     password:
 
-  sql:
-    init:
-      mode: always
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
 
 engine:
   worker-count: 1
