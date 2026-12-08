@@ -2,8 +2,7 @@ package com.sangyunpark99.exchangeserver.order.controller;
 
 import com.sangyunpark99.common.TradeEvent;
 import com.sangyunpark99.exchangeserver.order.OrderCommand;
-import com.sangyunpark99.exchangeserver.exception.ErrorCode;
-import com.sangyunpark99.exchangeserver.exception.OrderException;
+import com.sangyunpark99.exchangeserver.order.OrderAcceptService;
 import com.sangyunpark99.exchangeserver.order.OrderRouter;
 import com.sangyunpark99.exchangeserver.order.ReceivedOrderService;
 import com.sangyunpark99.exchangeserver.order.controller.dto.CancelRequest;
@@ -16,7 +15,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.RejectedExecutionException;
 
 @RestController
 @RequestMapping("/orders")
@@ -25,13 +23,10 @@ public class OrderController {
 
     private final OrderRouter orderRouter;
     private final ReceivedOrderService receivedOrderService;
+    private final OrderAcceptService orderAcceptService;
 
     @PostMapping
     public CompletableFuture<List<TradeEvent>> order(@Valid @RequestBody OrderRequest request) {
-        if (!receivedOrderService.register(request.orderId())) {
-            throw new OrderException(ErrorCode.DUPLICATE_ORDER_ID);
-        }
-
         OrderCommand command = new OrderCommand(
                 request.orderId(),
                 request.stockCode(),
@@ -43,11 +38,7 @@ public class OrderController {
                 System.currentTimeMillis()
         );
 
-        CompletableFuture<List<TradeEvent>> result = orderRouter.route(command);
-        if (result.isCompletedExceptionally() && result.exceptionNow() instanceof RejectedExecutionException) {
-            receivedOrderService.close(request.orderId());
-        }
-        return result;
+        return orderAcceptService.accept(command);
     }
 
     @PostMapping("/{orderId}/inquiry")
