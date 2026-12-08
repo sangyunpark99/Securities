@@ -78,11 +78,18 @@ public class OrderService {
                 order.getPrice(), order.getQuantity());
     }
 
+    public void rejectPendingOrder(Long orderId) {
+        transactionTemplate.executeWithoutResult(status -> reject(orderId));
+    }
+
     private void reject(Long orderId) {
         Map<Long, Order> orders = lockOrders(List.of(orderId));
         lockAccounts(orders.values());
 
         Order order = getOrder(orders, orderId);
+        if (order.getStatus() != OrderStatus.PENDING_NEW) {
+            return;
+        }
         if (order.isBuy()) {
             order.getAccount().release(order.reservedAmountFor(order.getRemainingQuantity()));
         } else {
