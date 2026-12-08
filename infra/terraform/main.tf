@@ -93,6 +93,14 @@ resource "aws_security_group" "securities" {
   }
 
   ingress {
+    description = "k6 from my local machine"
+    from_port   = 8081
+    to_port     = 8081
+    protocol    = "tcp"
+    cidr_blocks = [var.my_ip_cidr]
+  }
+
+  ingress {
     description     = "node_exporter"
     from_port       = 9100
     to_port         = 9100
