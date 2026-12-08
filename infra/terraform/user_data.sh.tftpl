@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euxo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o DPkg::Lock::Timeout=600 update
+apt-get -o DPkg::Lock::Timeout=600 install -y docker.io docker-compose-v2 git
+systemctl enable --now docker
+
+git clone --branch ${repo_branch} ${repo_url} /opt/securities
+cd /opt/securities/deploy/${deploy_dir}
+GRAFANA_ADMIN_PASSWORD='${grafana_admin_password}' docker compose up -d --build
