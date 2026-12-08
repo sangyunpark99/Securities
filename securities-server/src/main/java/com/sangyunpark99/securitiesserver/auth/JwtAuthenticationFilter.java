@@ -16,6 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
@@ -24,14 +25,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static final String USER_ID_ATTRIBUTE = "userId";
 
     private static final String BEARER_PREFIX = "Bearer ";
-    private static final String PUBLIC_PATH_PREFIX = "/auth/";
+    private static final List<String> PUBLIC_PATH_PREFIXES = List.of("/auth/", "/actuator/");
 
     private final JwtProvider jwtProvider;
     private final ObjectMapper objectMapper;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return request.getRequestURI().startsWith(PUBLIC_PATH_PREFIX);
+        String uri = request.getRequestURI();
+        return PUBLIC_PATH_PREFIXES.stream().anyMatch(uri::startsWith);
     }
 
     @Override

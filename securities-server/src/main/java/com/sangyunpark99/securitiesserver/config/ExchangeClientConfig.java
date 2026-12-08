@@ -13,6 +13,7 @@ public class ExchangeClientConfig {
 
     @Bean
     public RestClient exchangeRestClient(
+            RestClient.Builder builder,
             @Value("${exchange.base-url}") String baseUrl,
             @Value("${exchange.connect-timeout}") Duration connectTimeout,
             @Value("${exchange.read-timeout}") Duration readTimeout) {
@@ -20,7 +21,7 @@ public class ExchangeClientConfig {
         requestFactory.setConnectTimeout(connectTimeout);
         requestFactory.setReadTimeout(readTimeout);
 
-        return RestClient.builder()
+        return builder
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .build();
