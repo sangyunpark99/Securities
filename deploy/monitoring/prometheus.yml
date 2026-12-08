@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: securities-server
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["10.0.1.30:8081"]
+
+  - job_name: exchange-server
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["10.0.1.20:8080"]
+
+  - job_name: securities-mysql
+    static_configs:
+      - targets: ["10.0.1.10:9104"]
+
+  - job_name: exchange-mysql
+    static_configs:
+      - targets: ["10.0.1.10:9105"]
