@@ -4,3 +4,8 @@ build/
 *.iml
 HELP.md
 _to_delete/
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

@@ -1,0 +1,11 @@
+services:
+  exchange-server:
+    build:
+      context: ../..
+      dockerfile: exchange-server/Dockerfile
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://10.0.1.10:3307/exchange
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: INFO
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
