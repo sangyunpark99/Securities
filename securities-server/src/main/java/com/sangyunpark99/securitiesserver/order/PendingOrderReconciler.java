@@ -46,6 +46,8 @@ public class PendingOrderReconciler {
                 }
             } catch (ExchangeCallFailedException e) {
                 log.warn("거래소 조회에 실패해 다음에 다시 확인합니다. orderId={}", order.getId(), e);
+            } catch (RuntimeException e) {
+                log.error("주문 정리에 실패했습니다. orderId={}", order.getId(), e);
             }
         }
     }
