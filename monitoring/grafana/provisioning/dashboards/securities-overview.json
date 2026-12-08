@@ -2,7 +2,7 @@
   "uid": "securities-overview",
   "title": "Securities 측정",
   "schemaVersion": 39,
-  "version": 4,
+  "version": 5,
   "editable": true,
   "time": {
     "from": "now-15m",
@@ -76,7 +76,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "거래소 응답을 받지 못한 주문 수. 정리 배치가 10초마다 줄여 준다",
+      "description": "거래소 응답을 받지 못한 주문 수. false는 정리 배치가 거래소에 확인 중인 주문, true는 거래소가 받았지만 체결 결과를 몰라 돈이 묶여 있는 주문",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -85,7 +85,14 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "custom": {
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "fillOpacity": 30
+          }
         },
         "overrides": []
       },
@@ -105,8 +112,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "orders_pending_new",
-          "legendFormat": "PENDING_NEW"
+          "expr": "sum by (exchange_received) (orders_pending_new)",
+          "legendFormat": "거래소 수신 확인 {{exchange_received}}"
         }
       ]
     },
