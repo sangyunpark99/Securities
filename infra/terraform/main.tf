@@ -205,6 +205,11 @@ resource "aws_instance" "node" {
     }
   }
 
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
   root_block_device {
     volume_size = 20
     volume_type = "gp3"
@@ -215,6 +220,7 @@ resource "aws_instance" "node" {
     repo_branch            = var.repo_branch
     deploy_dir             = local.deploy_dirs[each.key]
     grafana_admin_password = each.key == "loadgen" ? var.grafana_admin_password : ""
+    jwt_secret             = each.key == "securities" ? var.jwt_secret : ""
   })
   user_data_replace_on_change = true
 
