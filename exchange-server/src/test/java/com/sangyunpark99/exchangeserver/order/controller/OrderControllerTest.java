@@ -1,7 +1,9 @@
 package com.sangyunpark99.exchangeserver.order.controller;
 
-import com.sangyunpark99.exchangeserver.InMemoryOrderIdRegistry;
 import com.sangyunpark99.exchangeserver.config.MatchingConfig;
+import com.sangyunpark99.exchangeserver.order.OrderReceiptStatus;
+import com.sangyunpark99.exchangeserver.order.ReceivedOrderService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -17,6 +20,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -25,13 +30,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(OrderController.class)
-@Import({MatchingConfig.class, InMemoryOrderIdRegistry.class})
+@Import(MatchingConfig.class)
 class OrderControllerTest {
 
     private static final AtomicLong ORDER_IDS = new AtomicLong();
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private ReceivedOrderService receivedOrderService;
+
+    @BeforeEach
+    void setUp() {
+        given(receivedOrderService.register(anyLong())).willReturn(true);
+    }
 
     @Test
     @DisplayName("반대편 주문이 없으면 비동기로 처리된 뒤 빈 배열로 응답한다")
@@ -134,12 +147,37 @@ class OrderControllerTest {
     @DisplayName("같은 주문 번호로 다시 주문하면 409와 DUPLICATE_ORDER_ID로 응답한다")
     void duplicateOrderId_conflict() throws Exception {
         long orderId = nextOrderId();
-        order(orderJson(orderId, "TEST09", "BUY", "LIMIT", 70_000L, 10L))
-                .andExpect(status().isOk());
+        given(receivedOrderService.register(orderId)).willReturn(false);
 
-        order(orderJson(orderId, "TEST09", "BUY", "LIMIT", 70_000L, 10L))
+        mockMvc.perform(post("/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderJson(orderId, "TEST09", "BUY", "LIMIT", 70_000L, 10L)))
+                .andExpect(request().asyncNotStarted())
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_ORDER_ID"));
+    }
+
+    @Test
+    @DisplayName("받은 주문을 조회하면 RECEIVED로 응답한다")
+    void inquireReceivedOrder_received() throws Exception {
+        long orderId = nextOrderId();
+        given(receivedOrderService.inquire(orderId)).willReturn(OrderReceiptStatus.RECEIVED);
+
+        inquire(orderId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(orderId))
+                .andExpect(jsonPath("$.status").value("RECEIVED"));
+    }
+
+    @Test
+    @DisplayName("받지 않은 주문을 조회하면 UNKNOWN으로 응답한다")
+    void inquireUnknownOrder_unknown() throws Exception {
+        long orderId = nextOrderId();
+        given(receivedOrderService.inquire(orderId)).willReturn(OrderReceiptStatus.UNKNOWN);
+
+        inquire(orderId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UNKNOWN"));
     }
 
     @ParameterizedTest
@@ -156,6 +194,10 @@ class OrderControllerTest {
                         .content(body))
                 .andExpect(request().asyncNotStarted())
                 .andExpect(status().isBadRequest());
+    }
+
+    private ResultActions inquire(long orderId) throws Exception {
+        return mockMvc.perform(post("/orders/{orderId}/inquiry", orderId));
     }
 
     private static long nextOrderId() {
