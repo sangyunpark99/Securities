@@ -7,9 +7,10 @@ spring:
     username: exchange
     password: exchange
 
-  sql:
-    init:
-      mode: always
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
 
 engine:
   worker-count: 1

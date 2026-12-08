@@ -49,7 +49,7 @@ class OrderRouterConcurrencyTest {
     @Timeout(5)
     @DisplayName("여러 스레드가 같은 종목에 동시에 주문해도 모든 수량이 정확히 한 번씩 체결된다")
     void concurrentOrdersOnSameStock_allQuantityMatchedOnce() throws Exception {
-        router = new OrderRouter(4, 10_000, new InMemoryOrderIdRegistry());
+        router = new OrderRouter(4, 10_000);
         AtomicLong orderIdGenerator = new AtomicLong();
 
         List<CompletableFuture<List<TradeEvent>>> futures = sendConcurrently(threadIndex -> {
@@ -74,7 +74,7 @@ class OrderRouterConcurrencyTest {
     @Timeout(5)
     @DisplayName("여러 종목 주문이 동시에 섞여 들어와도 종목별로 따로 체결된다")
     void concurrentOrdersOnManyStocks_matchedPerStock() throws Exception {
-        router = new OrderRouter(4, 10_000, new InMemoryOrderIdRegistry());
+        router = new OrderRouter(4, 10_000);
         List<String> stockCodes = List.of("005930", "000660", "035420", "035720");
         AtomicLong orderIdGenerator = new AtomicLong();
 
@@ -104,7 +104,7 @@ class OrderRouterConcurrencyTest {
     @Timeout(5)
     @DisplayName("큐가 가득 차 거부된 주문은 예외로 완료되고 호가창에 들어가지 않는다")
     void queueFull_rejectedOrdersNotRested() {
-        router = new OrderRouter(1, 1, new InMemoryOrderIdRegistry());
+        router = new OrderRouter(1, 1);
         int totalOrders = 10_000;
         List<CompletableFuture<List<TradeEvent>>> futures = new ArrayList<>();
 

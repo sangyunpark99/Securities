@@ -3,6 +3,8 @@ package com.sangyunpark99.exchangeserver.order.controller;
 import com.sangyunpark99.exchangeserver.exception.ErrorCode;
 import com.sangyunpark99.exchangeserver.exception.OrderException;
 import com.sangyunpark99.exchangeserver.order.OrderRouter;
+import com.sangyunpark99.exchangeserver.order.ReceivedOrderService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +19,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.RejectedExecutionException;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,6 +39,14 @@ class OrderControllerExceptionTest {
 
     @MockitoBean
     private OrderRouter orderRouter;
+
+    @MockitoBean
+    private ReceivedOrderService receivedOrderService;
+
+    @BeforeEach
+    void setUp() {
+        given(receivedOrderService.register(anyLong())).willReturn(true);
+    }
 
     @Test
     @DisplayName("워커 큐에서 주문이 거부되면 429로 응답한다")
