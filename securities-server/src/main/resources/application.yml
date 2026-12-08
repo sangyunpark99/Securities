@@ -16,6 +16,10 @@ spring:
     show-sql: true
     open-in-view: false
 
+  task:
+    scheduling:
+      thread-name-prefix: "pending-order-"
+
 exchange:
   base-url: http://localhost:8080
   connect-timeout: 1s

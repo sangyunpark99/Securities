@@ -282,6 +282,19 @@ class OrderServiceTest {
         assertThat(account().getReserved()).isEqualTo(700_000L);
     }
 
+    @Test
+    @DisplayName("거래소가 409로 거부하면 이미 받은 주문일 수 있으니 PENDING_NEW와 묶인 금액을 그대로 둔다")
+    void exchangeConflict_pendingKept() {
+        given(exchangeClient.placeOrder(any())).willThrow(new ExchangeRejectedException(
+                HttpClientErrorException.create(HttpStatus.CONFLICT, "Conflict", null, null, null)));
+
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
+                ErrorCode.EXCHANGE_UNAVAILABLE);
+
+        assertThat(orderRepository.findAll()).extracting(Order::getStatus).containsExactly(OrderStatus.PENDING_NEW);
+        assertThat(account().getReserved()).isEqualTo(700_000L);
+    }
+
     private Account createAccount(String email, String accountNumber, long deposit) {
         User user = userRepository.save(User.create(email, "홍길동", "hashed-password"));
         Account account = Account.open(user, accountNumber);
