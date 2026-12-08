@@ -28,6 +28,12 @@ variable "grafana_admin_password" {
   sensitive = true
 }
 
+variable "jwt_secret" {
+  type        = string
+  sensitive   = true
+  description = "증권 서버 JWT 서명 키 (base64, 예: openssl rand -base64 32)"
+}
+
 variable "instance_types" {
   type = object({
     db         = string
