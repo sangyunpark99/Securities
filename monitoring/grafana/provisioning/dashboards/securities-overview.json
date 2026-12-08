@@ -2,7 +2,7 @@
   "uid": "securities-overview",
   "title": "Securities 측정",
   "schemaVersion": 39,
-  "version": 8,
+  "version": 9,
   "editable": true,
   "time": {
     "from": "now-15m",
@@ -14,6 +14,288 @@
   ],
   "panels": [
     {
+      "id": 59,
+      "type": "row",
+      "title": "k6 (부하 생성기에서 본 값)",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": 60,
+      "type": "timeseries",
+      "title": "초당 요청 수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (scenario) (rate(k6_http_reqs_total[1m]))",
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "description": "목표한 초당 요청 수와 같아야 부하가 제대로 나간 것"
+    },
+    {
+      "id": 61,
+      "type": "timeseries",
+      "title": "응답 시간 P99",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (scenario) (k6_http_req_duration_p99)",
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "description": "집 회선 구간이 포함된 값. 서버가 본 P99와 비교한다"
+    },
+    {
+      "id": 62,
+      "type": "timeseries",
+      "title": "응답 시간 P50, P90",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (scenario) (k6_http_req_duration_p50)",
+          "legendFormat": "{{scenario}} P50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (scenario) (k6_http_req_duration_p90)",
+          "legendFormat": "{{scenario}} P90"
+        }
+      ]
+    },
+    {
+      "id": 63,
+      "type": "timeseries",
+      "title": "실패율",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg by (scenario) (k6_http_req_failed_rate)",
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "description": "타임아웃 포함"
+    },
+    {
+      "id": 64,
+      "type": "timeseries",
+      "title": "버려진 반복 (초당)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (scenario) (rate(k6_dropped_iterations_total[1m]))",
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "description": "0이 아니면 VU가 모자라 목표 부하를 다 보내지 못한 것. 그 회차 결과는 쓰지 않는다"
+    },
+    {
+      "id": 65,
+      "type": "timeseries",
+      "title": "VU 수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "k6_vus",
+          "legendFormat": "활성"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "k6_vus_max",
+          "legendFormat": "최대"
+        }
+      ],
+      "description": "응답이 느려질수록 활성 VU가 늘어난다. 최대에 닿으면 반복이 버려진다"
+    },
+    {
       "id": 45,
       "type": "row",
       "title": "주문 처리",
@@ -23,7 +305,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 17
       }
     },
     {
@@ -39,7 +321,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 1
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -90,7 +372,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 1
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -139,7 +421,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 26
       },
       "fieldConfig": {
         "defaults": {
@@ -178,7 +460,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 34
       }
     },
     {
@@ -193,7 +475,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -234,7 +516,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -275,7 +557,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 43
       },
       "fieldConfig": {
         "defaults": {
@@ -316,7 +598,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 26
+        "y": 43
       },
       "fieldConfig": {
         "defaults": {
@@ -355,7 +637,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 51
       }
     },
     {
@@ -370,7 +652,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 35
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -412,7 +694,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 35
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -453,7 +735,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 35
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -492,7 +774,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 43
+        "y": 60
       }
     },
     {
@@ -507,7 +789,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 44
+        "y": 61
       },
       "fieldConfig": {
         "defaults": {
@@ -566,7 +848,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 44
+        "y": 61
       },
       "fieldConfig": {
         "defaults": {
@@ -608,7 +890,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 44
+        "y": 61
       },
       "fieldConfig": {
         "defaults": {
@@ -667,7 +949,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 52
+        "y": 69
       },
       "fieldConfig": {
         "defaults": {
@@ -709,7 +991,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 52
+        "y": 69
       },
       "fieldConfig": {
         "defaults": {
@@ -749,7 +1031,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 60
+        "y": 77
       }
     },
     {
@@ -808,7 +1090,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 61
+        "y": 78
       }
     },
     {
@@ -850,7 +1132,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 61
+        "y": 78
       }
     },
     {
@@ -901,7 +1183,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 61
+        "y": 78
       }
     },
     {
@@ -942,7 +1224,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 69
+        "y": 86
       }
     },
     {
@@ -983,7 +1265,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 69
+        "y": 86
       }
     },
     {
@@ -1034,7 +1316,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 69
+        "y": 86
       }
     },
     {
@@ -1047,7 +1329,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 77
+        "y": 94
       }
     },
     {
@@ -1088,7 +1370,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 78
+        "y": 95
       }
     },
     {
@@ -1129,7 +1411,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 78
+        "y": 95
       }
     },
     {
@@ -1171,7 +1453,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 78
+        "y": 95
       }
     },
     {
@@ -1213,7 +1495,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 86
+        "y": 103
       }
     },
     {
@@ -1254,7 +1536,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 86
+        "y": 103
       }
     },
     {
@@ -1267,7 +1549,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 94
+        "y": 111
       }
     },
     {
@@ -1326,7 +1608,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 95
+        "y": 112
       }
     },
     {
@@ -1368,7 +1650,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 95
+        "y": 112
       }
     },
     {
@@ -1418,7 +1700,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 95
+        "y": 112
       }
     },
     {
@@ -1431,7 +1713,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 103
+        "y": 120
       }
     },
     {
@@ -1481,7 +1763,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 104
+        "y": 121
       }
     },
     {
@@ -1532,7 +1814,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 104
+        "y": 121
       }
     },
     {
@@ -1583,7 +1865,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 112
+        "y": 129
       }
     },
     {
@@ -1624,7 +1906,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 112
+        "y": 129
       }
     },
     {
@@ -1637,7 +1919,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 120
+        "y": 137
       }
     },
     {
@@ -1652,7 +1934,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 121
+        "y": 138
       },
       "fieldConfig": {
         "defaults": {
@@ -1702,7 +1984,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 121
+        "y": 138
       },
       "fieldConfig": {
         "defaults": {
@@ -1743,7 +2025,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 121
+        "y": 138
       },
       "fieldConfig": {
         "defaults": {
@@ -1784,7 +2066,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 129
+        "y": 146
       },
       "fieldConfig": {
         "defaults": {
@@ -1825,7 +2107,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 129
+        "y": 146
       },
       "fieldConfig": {
         "defaults": {
@@ -1867,7 +2149,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 129
+        "y": 146
       },
       "fieldConfig": {
         "defaults": {
@@ -1906,7 +2188,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 137
+        "y": 154
       }
     },
     {
@@ -1921,7 +2203,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 138
+        "y": 155
       },
       "fieldConfig": {
         "defaults": {
@@ -1963,7 +2245,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 138
+        "y": 155
       },
       "fieldConfig": {
         "defaults": {
@@ -2013,7 +2295,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 138
+        "y": 155
       },
       "fieldConfig": {
         "defaults": {
@@ -2055,7 +2337,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 146
+        "y": 163
       },
       "fieldConfig": {
         "defaults": {
@@ -2096,7 +2378,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 146
+        "y": 163
       },
       "fieldConfig": {
         "defaults": {
@@ -2137,7 +2419,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 146
+        "y": 163
       },
       "fieldConfig": {
         "defaults": {
@@ -2179,7 +2461,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 154
+        "y": 171
       },
       "fieldConfig": {
         "defaults": {
@@ -2220,7 +2502,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 154
+        "y": 171
       },
       "fieldConfig": {
         "defaults": {
@@ -2262,7 +2544,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 154
+        "y": 171
       },
       "fieldConfig": {
         "defaults": {
