@@ -1,6 +1,7 @@
 package com.sangyunpark99.exchangeserver.order.controller;
 
 import com.sangyunpark99.exchangeserver.config.MatchingConfig;
+import com.sangyunpark99.exchangeserver.order.OrderAcceptService;
 import com.sangyunpark99.exchangeserver.order.OrderReceiptStatus;
 import com.sangyunpark99.exchangeserver.order.ReceivedOrderService;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(OrderController.class)
-@Import(MatchingConfig.class)
+@Import({MatchingConfig.class, OrderAcceptService.class})
 class OrderControllerTest {
 
     private static final AtomicLong ORDER_IDS = new AtomicLong();
