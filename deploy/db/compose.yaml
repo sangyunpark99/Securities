@@ -65,6 +65,16 @@ services:
       exchange-mysql:
         condition: service_healthy
 
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.12.0
+    command:
+      - --path.rootfs=/host
+    network_mode: host
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    restart: unless-stopped
+
 volumes:
   mysql-data:
   exchange-mysql-data:
