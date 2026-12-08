@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: securities-server
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["securities-server:8081"]
+
+  - job_name: exchange-server
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["exchange-server:8080"]
+
+  - job_name: securities-mysql
+    static_configs:
+      - targets: ["securities-mysql-exporter:9104"]
+
+  - job_name: exchange-mysql
+    static_configs:
+      - targets: ["exchange-mysql-exporter:9104"]
