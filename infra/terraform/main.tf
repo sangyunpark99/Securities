@@ -92,6 +92,14 @@ resource "aws_security_group" "securities" {
     security_groups = [aws_security_group.loadgen.id]
   }
 
+  ingress {
+    description     = "node_exporter"
+    from_port       = 9100
+    to_port         = 9100
+    protocol        = "tcp"
+    security_groups = [aws_security_group.loadgen.id]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -110,6 +118,14 @@ resource "aws_security_group" "exchange" {
     to_port         = 8080
     protocol        = "tcp"
     security_groups = [aws_security_group.securities.id, aws_security_group.loadgen.id]
+  }
+
+  ingress {
+    description     = "node_exporter"
+    from_port       = 9100
+    to_port         = 9100
+    protocol        = "tcp"
+    security_groups = [aws_security_group.loadgen.id]
   }
 
   egress {
@@ -144,6 +160,14 @@ resource "aws_security_group" "db" {
     description     = "MySQL exporters"
     from_port       = 9104
     to_port         = 9105
+    protocol        = "tcp"
+    security_groups = [aws_security_group.loadgen.id]
+  }
+
+  ingress {
+    description     = "node_exporter"
+    from_port       = 9100
+    to_port         = 9100
     protocol        = "tcp"
     security_groups = [aws_security_group.loadgen.id]
   }
