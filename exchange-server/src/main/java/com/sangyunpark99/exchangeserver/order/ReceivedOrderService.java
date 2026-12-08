@@ -4,10 +4,12 @@ import com.sangyunpark99.exchangeserver.exception.ErrorCode;
 import com.sangyunpark99.exchangeserver.exception.OrderException;
 import com.sangyunpark99.exchangeserver.order.repository.ReceivedOrderRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReceivedOrderService {
@@ -33,6 +35,17 @@ public class ReceivedOrderService {
             return closed ? OrderReceiptStatus.UNKNOWN : OrderReceiptStatus.RECEIVED;
         } catch (DataAccessException e) {
             throw new OrderException(ErrorCode.ORDER_STORAGE_FAILED);
+        }
+    }
+
+    public void close(long orderId) {
+        try {
+            receivedOrderRepository.findByOrderId(orderId).ifPresent(receivedOrder -> {
+                receivedOrder.close();
+                receivedOrderRepository.saveAndFlush(receivedOrder);
+            });
+        } catch (DataAccessException e) {
+            log.warn("거부된 주문 번호를 닫지 못했습니다. orderId={}", orderId, e);
         }
     }
 

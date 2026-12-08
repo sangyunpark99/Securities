@@ -44,4 +44,8 @@ public class ReceivedOrder {
     public static ReceivedOrder closed(long orderId) {
         return new ReceivedOrder(orderId, true);
     }
+
+    public void close() {
+        this.closed = true;
+    }
 }

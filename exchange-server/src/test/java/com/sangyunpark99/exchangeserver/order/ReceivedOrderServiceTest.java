@@ -100,6 +100,27 @@ class ReceivedOrderServiceTest {
     }
 
     @Test
+    @DisplayName("닫은 주문 번호를 조회하면 UNKNOWN이고, 같은 번호는 다시 등록되지 않는다")
+    void closeRegistered_unknownAndBlocked() {
+        receivedOrderService.register(1L);
+
+        receivedOrderService.close(1L);
+
+        assertThat(receivedOrderService.inquire(1L)).isEqualTo(OrderReceiptStatus.UNKNOWN);
+        assertThat(receivedOrderService.register(1L)).isFalse();
+    }
+
+    @Test
+    @DisplayName("주문 번호를 닫다가 DB 오류가 나도 예외를 던지지 않는다")
+    void closeStorageFailure_notThrown() {
+        ReceivedOrderRepository failingRepository = mock(ReceivedOrderRepository.class);
+        willThrow(new DataAccessResourceFailureException("db down")).given(failingRepository).findByOrderId(any());
+        ReceivedOrderService service = new ReceivedOrderService(failingRepository);
+
+        service.close(1L);
+    }
+
+    @Test
     @DisplayName("DB에 저장하지 못하면 ORDER_STORAGE_FAILED 예외가 발생한다")
     void storageFailure_throws() {
         ReceivedOrderRepository failingRepository = mock(ReceivedOrderRepository.class);

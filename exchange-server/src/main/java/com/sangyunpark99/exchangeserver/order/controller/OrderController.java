@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RejectedExecutionException;
 
 @RestController
 @RequestMapping("/orders")
@@ -42,7 +43,11 @@ public class OrderController {
                 System.currentTimeMillis()
         );
 
-        return orderRouter.route(command);
+        CompletableFuture<List<TradeEvent>> result = orderRouter.route(command);
+        if (result.isCompletedExceptionally() && result.exceptionNow() instanceof RejectedExecutionException) {
+            receivedOrderService.close(request.orderId());
+        }
+        return result;
     }
 
     @PostMapping("/{orderId}/inquiry")
