@@ -2,7 +2,7 @@
   "uid": "securities-overview",
   "title": "Securities 측정",
   "schemaVersion": 39,
-  "version": 4,
+  "version": 7,
   "editable": true,
   "time": {
     "from": "now-15m",
@@ -29,12 +29,12 @@
     {
       "id": 46,
       "type": "timeseries",
-      "title": "매칭 워커 큐 길이",
+      "title": "매칭 워커 큐 길이와 거부",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "거래소 매칭 워커 큐에서 기다리는 주문 수. 큐 크기(1,000)에 닿으면 429로 거부된다",
+      "description": "거래소 매칭 워커 큐에서 기다리는 주문 수와, 큐가 가득 차 거부된 주문 수(초당). 큐 크기(1,000)에 닿으면 거부가 시작된다",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -65,6 +65,15 @@
           },
           "expr": "matching_worker_queue_size",
           "legendFormat": "{{worker}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (worker) (rate(matching_worker_queue_rejected_total[1m]))",
+          "legendFormat": "{{worker}} 초당 거부"
         }
       ]
     },
@@ -76,12 +85,61 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "거래소 응답을 받지 못한 주문 수. 정리 배치가 10초마다 줄여 준다",
+      "description": "거래소 응답을 받지 못한 주문 수. false는 정리 배치가 거래소에 확인 중인 주문, true는 거래소가 받았지만 체결 결과를 몰라 돈이 묶여 있는 주문",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
         "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "fillOpacity": 30
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (exchange_received) (orders_pending_new)",
+          "legendFormat": "거래소 수신 확인 {{exchange_received}}"
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "type": "timeseries",
+      "title": "정리 배치 결과 (초당)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "rejected는 거래소가 모르는 주문을 거부하고 돈을 푼 것, exchange_received는 거래소가 받아 수신 시각만 기록한 것, inquiry_failed는 거래소 조회 실패, error는 정리 중 예외",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -105,8 +163,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "orders_pending_new",
-          "legendFormat": "PENDING_NEW"
+          "expr": "sum by (outcome) (rate(orders_reconcile_total[1m]))",
+          "legendFormat": "{{outcome}}"
         }
       ]
     },
@@ -120,7 +178,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 9
+        "y": 17
       }
     },
     {
@@ -135,7 +193,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 10
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -176,7 +234,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 10
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -217,7 +275,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 26
       },
       "fieldConfig": {
         "defaults": {
@@ -258,7 +316,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 26
       },
       "fieldConfig": {
         "defaults": {
@@ -297,7 +355,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 26
+        "y": 34
       }
     },
     {
@@ -312,7 +370,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 27
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -354,7 +412,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 27
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -395,7 +453,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 27
+        "y": 35
       },
       "fieldConfig": {
         "defaults": {
@@ -434,7 +492,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 43
       }
     },
     {
@@ -449,7 +507,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 36
+        "y": 44
       },
       "fieldConfig": {
         "defaults": {
@@ -508,7 +566,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 36
+        "y": 44
       },
       "fieldConfig": {
         "defaults": {
@@ -550,7 +608,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 36
+        "y": 44
       },
       "fieldConfig": {
         "defaults": {
@@ -609,7 +667,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 44
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -651,7 +709,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 44
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -691,7 +749,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 60
       }
     },
     {
@@ -750,7 +808,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 53
+        "y": 61
       }
     },
     {
@@ -792,7 +850,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 53
+        "y": 61
       }
     },
     {
@@ -843,7 +901,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 53
+        "y": 61
       }
     },
     {
@@ -884,7 +942,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 61
+        "y": 69
       }
     },
     {
@@ -925,7 +983,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 61
+        "y": 69
       }
     },
     {
@@ -976,7 +1034,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 61
+        "y": 69
       }
     },
     {
@@ -989,7 +1047,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 69
+        "y": 77
       }
     },
     {
@@ -1030,7 +1088,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 70
+        "y": 78
       }
     },
     {
@@ -1071,7 +1129,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 70
+        "y": 78
       }
     },
     {
@@ -1113,7 +1171,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 70
+        "y": 78
       }
     },
     {
@@ -1155,7 +1213,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 78
+        "y": 86
       }
     },
     {
@@ -1196,7 +1254,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 78
+        "y": 86
       }
     },
     {
@@ -1209,7 +1267,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 86
+        "y": 94
       }
     },
     {
@@ -1268,7 +1326,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 87
+        "y": 95
       }
     },
     {
@@ -1310,7 +1368,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 87
+        "y": 95
       }
     },
     {
@@ -1360,7 +1418,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 87
+        "y": 95
       }
     },
     {
@@ -1373,7 +1431,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 95
+        "y": 103
       }
     },
     {
@@ -1423,7 +1481,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 96
+        "y": 104
       }
     },
     {
@@ -1474,7 +1532,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 96
+        "y": 104
       }
     },
     {
@@ -1525,7 +1583,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 104
+        "y": 112
       }
     },
     {
@@ -1566,7 +1624,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 104
+        "y": 112
       }
     },
     {
@@ -1579,7 +1637,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 112
+        "y": 120
       }
     },
     {
@@ -1594,7 +1652,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 113
+        "y": 121
       },
       "fieldConfig": {
         "defaults": {
@@ -1644,7 +1702,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 113
+        "y": 121
       },
       "fieldConfig": {
         "defaults": {
@@ -1685,7 +1743,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 113
+        "y": 121
       },
       "fieldConfig": {
         "defaults": {
@@ -1726,7 +1784,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 121
+        "y": 129
       },
       "fieldConfig": {
         "defaults": {
@@ -1767,7 +1825,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 121
+        "y": 129
       },
       "fieldConfig": {
         "defaults": {
@@ -1809,7 +1867,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 121
+        "y": 129
       },
       "fieldConfig": {
         "defaults": {

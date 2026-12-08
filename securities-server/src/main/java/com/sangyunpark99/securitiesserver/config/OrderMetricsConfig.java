@@ -12,9 +12,17 @@ public class OrderMetricsConfig {
 
     @Bean
     public MeterBinder pendingOrderMetrics(OrderRepository orderRepository) {
-        return registry -> Gauge.builder("orders.pending.new", orderRepository,
-                        repository -> repository.countByStatus(OrderStatus.PENDING_NEW))
-                .description("거래소 응답을 받지 못해 PENDING_NEW로 남은 주문 수")
-                .register(registry);
+        return registry -> {
+            Gauge.builder("orders.pending.new", orderRepository,
+                            repository -> repository.countByStatusAndExchangeReceivedAtIsNull(OrderStatus.PENDING_NEW))
+                    .description("거래소 응답을 받지 못해 PENDING_NEW로 남은 주문 수")
+                    .tag("exchange_received", "false")
+                    .register(registry);
+            Gauge.builder("orders.pending.new", orderRepository,
+                            repository -> repository.countByStatusAndExchangeReceivedAtIsNotNull(OrderStatus.PENDING_NEW))
+                    .description("거래소 응답을 받지 못해 PENDING_NEW로 남은 주문 수")
+                    .tag("exchange_received", "true")
+                    .register(registry);
+        };
     }
 }

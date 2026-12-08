@@ -7,12 +7,14 @@ import com.sangyunpark99.exchangeserver.exception.OrderException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class MatchingWorker {
 
     private final String name;
     private final ThreadPoolExecutor executor;
     private final HashMap<String, OrderBook> books = new HashMap<>();
+    private final AtomicLong rejectedCount = new AtomicLong();
 
     public MatchingWorker(String name, int queueCapacity) {
         this.name = name;
@@ -33,6 +35,10 @@ public class MatchingWorker {
         return executor.getQueue().size();
     }
 
+    public long rejectedCount() {
+        return rejectedCount.get();
+    }
+
     public CompletableFuture<List<TradeEvent>> submit(OrderCommand orderCommand) {
         CompletableFuture<List<TradeEvent>> result = new CompletableFuture<>();
 
@@ -46,6 +52,7 @@ public class MatchingWorker {
                 }
             });
         } catch (RejectedExecutionException e) {
+            rejectedCount.incrementAndGet();
             result.completeExceptionally(e);
         }
 
