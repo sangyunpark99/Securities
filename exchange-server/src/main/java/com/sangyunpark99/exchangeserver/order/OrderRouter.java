@@ -35,6 +35,10 @@ public class OrderRouter{
         return workers[index].cancel(stockCode, orderId);
     }
 
+    public List<MatchingWorker> workers() {
+        return List.of(workers);
+    }
+
     public void shutdown() {
         for(MatchingWorker worker: workers) {
             worker.shutdown();
