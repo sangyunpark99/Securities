@@ -15,4 +15,8 @@ public class ExchangeRejectedException extends RuntimeException {
     public boolean isTooManyRequests() {
         return status == HttpStatus.TOO_MANY_REQUESTS;
     }
+
+    public boolean isConflict() {
+        return status == HttpStatus.CONFLICT;
+    }
 }
