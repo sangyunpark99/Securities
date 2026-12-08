@@ -2,8 +2,12 @@ package com.sangyunpark99.exchangeserver.order.controller;
 
 import com.sangyunpark99.common.TradeEvent;
 import com.sangyunpark99.exchangeserver.order.OrderCommand;
+import com.sangyunpark99.exchangeserver.exception.ErrorCode;
+import com.sangyunpark99.exchangeserver.exception.OrderException;
 import com.sangyunpark99.exchangeserver.order.OrderRouter;
+import com.sangyunpark99.exchangeserver.order.ReceivedOrderService;
 import com.sangyunpark99.exchangeserver.order.controller.dto.CancelRequest;
+import com.sangyunpark99.exchangeserver.order.controller.dto.InquiryResponse;
 import com.sangyunpark99.exchangeserver.order.controller.dto.OrderRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +23,13 @@ import java.util.concurrent.CompletableFuture;
 public class OrderController {
 
     private final OrderRouter orderRouter;
+    private final ReceivedOrderService receivedOrderService;
 
     @PostMapping
     public CompletableFuture<List<TradeEvent>> order(@Valid @RequestBody OrderRequest request) {
+        if (!receivedOrderService.register(request.orderId())) {
+            throw new OrderException(ErrorCode.DUPLICATE_ORDER_ID);
+        }
 
         OrderCommand command = new OrderCommand(
                 request.orderId(),
@@ -35,6 +43,11 @@ public class OrderController {
         );
 
         return orderRouter.route(command);
+    }
+
+    @PostMapping("/{orderId}/inquiry")
+    public InquiryResponse inquire(@PathVariable long orderId) {
+        return new InquiryResponse(orderId, receivedOrderService.inquire(orderId));
     }
 
     @PostMapping("/cancel")
