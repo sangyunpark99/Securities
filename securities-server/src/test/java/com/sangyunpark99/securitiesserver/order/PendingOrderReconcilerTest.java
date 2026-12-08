@@ -13,6 +13,7 @@ import com.sangyunpark99.securitiesserver.order.repository.OrderRepository;
 import com.sangyunpark99.securitiesserver.order.repository.TradeHistoryRepository;
 import com.sangyunpark99.securitiesserver.user.User;
 import com.sangyunpark99.securitiesserver.user.UserRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,6 +60,9 @@ class PendingOrderReconcilerTest {
 
     @Autowired
     private HoldingRepository holdingRepository;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     @MockitoBean
     private ExchangeClient exchangeClient;
@@ -175,6 +179,36 @@ class PendingOrderReconcilerTest {
 
         assertThat(order(failingOrderId).getStatus()).isEqualTo(OrderStatus.PENDING_NEW);
         assertThat(order(nextOrderId).getStatus()).isEqualTo(OrderStatus.REJECTED);
+    }
+
+    @Test
+    @DisplayName("정리 결과마다 결과별 카운터가 올라간다")
+    void reconcileOutcomesCounted() {
+        given(exchangeClient.placeOrder(any())).willThrow(new ExchangeCallFailedException(new ResourceAccessException("timeout")));
+        placeIgnoringFailure();
+        placeIgnoringFailure();
+        placeIgnoringFailure();
+        placeIgnoringFailure();
+        List<Long> orderIds = orderRepository.findAll().stream().map(Order::getId).sorted().toList();
+        given(exchangeClient.inquire(orderIds.get(0))).willReturn(ExchangeReceiptStatus.UNKNOWN);
+        given(exchangeClient.inquire(orderIds.get(1))).willReturn(ExchangeReceiptStatus.RECEIVED);
+        given(exchangeClient.inquire(orderIds.get(2))).willThrow(new ExchangeCallFailedException(new ResourceAccessException("timeout")));
+        given(exchangeClient.inquire(orderIds.get(3))).willThrow(new IllegalStateException("unexpected"));
+        double rejected = reconcileCount("rejected");
+        double received = reconcileCount("exchange_received");
+        double inquiryFailed = reconcileCount("inquiry_failed");
+        double error = reconcileCount("error");
+
+        reconciler.reconcile(LocalDateTime.now().plusSeconds(20));
+
+        assertThat(reconcileCount("rejected") - rejected).isEqualTo(1.0);
+        assertThat(reconcileCount("exchange_received") - received).isEqualTo(1.0);
+        assertThat(reconcileCount("inquiry_failed") - inquiryFailed).isEqualTo(1.0);
+        assertThat(reconcileCount("error") - error).isEqualTo(1.0);
+    }
+
+    private double reconcileCount(String outcome) {
+        return meterRegistry.counter("orders.reconcile", "outcome", outcome).count();
     }
 
     private void placeIgnoringFailure() {
