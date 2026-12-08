@@ -35,4 +35,19 @@ public class ExchangeClient {
             throw new ExchangeCallFailedException(e);
         }
     }
+
+    public ExchangeReceiptStatus inquire(long orderId) {
+        try {
+            ExchangeInquiryResponse response = exchangeRestClient.post()
+                    .uri("/orders/{orderId}/inquiry", orderId)
+                    .retrieve()
+                    .body(ExchangeInquiryResponse.class);
+            if (response == null || response.status() == null) {
+                throw new ExchangeCallFailedException(new IllegalStateException("거래소 조회 응답이 비어 있습니다: " + orderId));
+            }
+            return response.status();
+        } catch (RestClientException e) {
+            throw new ExchangeCallFailedException(e);
+        }
+    }
 }
