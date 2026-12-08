@@ -8,4 +8,4 @@ systemctl enable --now docker
 
 git clone --branch ${repo_branch} ${repo_url} /opt/securities
 cd /opt/securities/deploy/${deploy_dir}
-GRAFANA_ADMIN_PASSWORD='${grafana_admin_password}' docker compose up -d --build
+GRAFANA_ADMIN_PASSWORD='${grafana_admin_password}' JWT_SECRET='${jwt_secret}' docker compose up -d --build
