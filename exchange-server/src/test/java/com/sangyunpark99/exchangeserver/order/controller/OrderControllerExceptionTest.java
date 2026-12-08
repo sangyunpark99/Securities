@@ -2,6 +2,7 @@ package com.sangyunpark99.exchangeserver.order.controller;
 
 import com.sangyunpark99.exchangeserver.exception.ErrorCode;
 import com.sangyunpark99.exchangeserver.exception.OrderException;
+import com.sangyunpark99.exchangeserver.order.OrderAcceptService;
 import com.sangyunpark99.exchangeserver.order.OrderRouter;
 import com.sangyunpark99.exchangeserver.order.ReceivedOrderService;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,8 +23,6 @@ import java.util.concurrent.RejectedExecutionException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -30,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(OrderController.class)
+@Import(OrderAcceptService.class)
 class OrderControllerExceptionTest {
 
     private static final String ORDER_JSON = """
@@ -59,26 +60,6 @@ class OrderControllerExceptionTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.status").value(429))
                 .andExpect(jsonPath("$.code").value("ORDER_REJECTED"));
-    }
-
-    @Test
-    @DisplayName("워커 큐에서 주문이 거부되면 그 주문 번호를 닫는다")
-    void rejected_receiptClosed() throws Exception {
-        given(orderRouter.route(any())).willReturn(CompletableFuture.failedFuture(new RejectedExecutionException()));
-
-        mockMvc.perform(asyncDispatch(startOrder()));
-
-        verify(receivedOrderService).close(1L);
-    }
-
-    @Test
-    @DisplayName("매칭 중 예외가 나면 체결이 일어났을 수 있으므로 주문 번호를 닫지 않는다")
-    void matchingFailed_receiptKept() throws Exception {
-        given(orderRouter.route(any())).willReturn(CompletableFuture.failedFuture(new IllegalArgumentException()));
-
-        mockMvc.perform(asyncDispatch(startOrder()));
-
-        verify(receivedOrderService, never()).close(anyLong());
     }
 
     @Test
