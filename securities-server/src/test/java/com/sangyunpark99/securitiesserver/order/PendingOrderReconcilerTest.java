@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @SpringBootTest
@@ -86,7 +87,7 @@ class PendingOrderReconcilerTest {
         Long orderId = pendingOrder(OrderSide.BUY, 10L);
         given(exchangeClient.inquire(orderId)).willReturn(ExchangeReceiptStatus.UNKNOWN);
 
-        reconciler.reconcile(LocalDateTime.now().plusMinutes(2));
+        reconciler.reconcile(LocalDateTime.now().plusSeconds(20));
 
         assertThat(order(orderId).getStatus()).isEqualTo(OrderStatus.REJECTED);
         assertThat(account().getReserved()).isZero();
@@ -101,7 +102,7 @@ class PendingOrderReconcilerTest {
         Long orderId = pendingOrder(OrderSide.SELL, 4L);
         given(exchangeClient.inquire(orderId)).willReturn(ExchangeReceiptStatus.UNKNOWN);
 
-        reconciler.reconcile(LocalDateTime.now().plusMinutes(2));
+        reconciler.reconcile(LocalDateTime.now().plusSeconds(20));
 
         assertThat(order(orderId).getStatus()).isEqualTo(OrderStatus.REJECTED);
         assertThat(holdingRepository.findByAccountIdAndStockCode(account.getId(), STOCK_CODE).orElseThrow()
@@ -109,15 +110,29 @@ class PendingOrderReconcilerTest {
     }
 
     @Test
-    @DisplayName("거래소가 받은 주문은 PENDING_NEW와 묶인 금액을 그대로 둔다")
-    void received_pendingKept() {
+    @DisplayName("거래소가 받은 주문은 PENDING_NEW와 묶인 금액을 그대로 두고 수신 시각을 기록한다")
+    void received_pendingKeptAndMarked() {
         Long orderId = pendingOrder(OrderSide.BUY, 10L);
         given(exchangeClient.inquire(orderId)).willReturn(ExchangeReceiptStatus.RECEIVED);
 
-        reconciler.reconcile(LocalDateTime.now().plusMinutes(2));
+        reconciler.reconcile(LocalDateTime.now().plusSeconds(20));
 
-        assertThat(order(orderId).getStatus()).isEqualTo(OrderStatus.PENDING_NEW);
+        Order order = order(orderId);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING_NEW);
+        assertThat(order.getExchangeReceivedAt()).isNotNull();
         assertThat(account().getReserved()).isEqualTo(700_000L);
+    }
+
+    @Test
+    @DisplayName("수신 시각이 기록된 주문은 다음 실행부터 거래소에 다시 묻지 않는다")
+    void markedOrder_notInquiredAgain() {
+        Long orderId = pendingOrder(OrderSide.BUY, 10L);
+        given(exchangeClient.inquire(orderId)).willReturn(ExchangeReceiptStatus.RECEIVED);
+
+        reconciler.reconcile(LocalDateTime.now().plusSeconds(20));
+        reconciler.reconcile(LocalDateTime.now().plusSeconds(40));
+
+        verify(exchangeClient, times(1)).inquire(orderId);
     }
 
     @Test
@@ -126,14 +141,14 @@ class PendingOrderReconcilerTest {
         Long orderId = pendingOrder(OrderSide.BUY, 10L);
         given(exchangeClient.inquire(orderId)).willThrow(new ExchangeCallFailedException(new ResourceAccessException("timeout")));
 
-        reconciler.reconcile(LocalDateTime.now().plusMinutes(2));
+        reconciler.reconcile(LocalDateTime.now().plusSeconds(20));
 
         assertThat(order(orderId).getStatus()).isEqualTo(OrderStatus.PENDING_NEW);
         assertThat(account().getReserved()).isEqualTo(700_000L);
     }
 
     @Test
-    @DisplayName("만들어진 지 1분이 지나지 않은 주문은 조회하지 않는다")
+    @DisplayName("만들어진 지 10초가 지나지 않은 주문은 조회하지 않는다")
     void recentOrder_notInquired() {
         Long orderId = pendingOrder(OrderSide.BUY, 10L);
 

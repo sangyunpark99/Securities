@@ -19,19 +19,19 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class PendingOrderReconciler {
 
-    private static final Duration PENDING_THRESHOLD = Duration.ofMinutes(1);
+    private static final Duration PENDING_THRESHOLD = Duration.ofSeconds(10);
 
     private final OrderRepository orderRepository;
     private final ExchangeClient exchangeClient;
     private final OrderService orderService;
 
-    @Scheduled(initialDelay = 1, fixedDelay = 1, timeUnit = TimeUnit.MINUTES)
+    @Scheduled(initialDelay = 10, fixedDelay = 10, timeUnit = TimeUnit.SECONDS)
     public void reconcile() {
         reconcile(LocalDateTime.now());
     }
 
     void reconcile(LocalDateTime now) {
-        List<Order> pendingOrders = orderRepository.findTop100ByStatusAndCreatedAtBeforeOrderByIdAsc(
+        List<Order> pendingOrders = orderRepository.findTop100ByStatusAndExchangeReceivedAtIsNullAndCreatedAtBeforeOrderByIdAsc(
                 OrderStatus.PENDING_NEW, now.minus(PENDING_THRESHOLD));
 
         for (Order order : pendingOrders) {
@@ -41,7 +41,8 @@ public class PendingOrderReconciler {
                     orderService.rejectPendingOrder(order.getId());
                     log.info("거래소가 받지 않은 주문을 거부했습니다. orderId={}", order.getId());
                 } else {
-                    log.warn("거래소가 받은 주문이 PENDING_NEW로 남아 있습니다. orderId={}", order.getId());
+                    orderService.markExchangeReceived(order.getId());
+                    log.warn("거래소가 받은 주문의 체결 결과를 알 수 없어 PENDING_NEW로 둡니다. orderId={}", order.getId());
                 }
             } catch (ExchangeCallFailedException e) {
                 log.warn("거래소 조회에 실패해 다음에 다시 확인합니다. orderId={}", order.getId(), e);

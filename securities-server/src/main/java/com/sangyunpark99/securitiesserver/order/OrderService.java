@@ -82,6 +82,15 @@ public class OrderService {
         transactionTemplate.executeWithoutResult(status -> reject(orderId));
     }
 
+    public void markExchangeReceived(Long orderId) {
+        transactionTemplate.executeWithoutResult(status -> {
+            Order order = getOrder(lockOrders(List.of(orderId)), orderId);
+            if (order.getStatus() == OrderStatus.PENDING_NEW) {
+                order.markExchangeReceived();
+            }
+        });
+    }
+
     private void reject(Long orderId) {
         Map<Long, Order> orders = lockOrders(List.of(orderId));
         lockAccounts(orders.values());
