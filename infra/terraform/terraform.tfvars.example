@@ -1,0 +1,2 @@
+my_ip_cidr             = "1.2.3.4/32"
+grafana_admin_password = "change-me"
