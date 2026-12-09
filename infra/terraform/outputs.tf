@@ -13,3 +13,7 @@ output "grafana_url" {
 output "prometheus_url" {
   value = "http://${aws_instance.node["loadgen"].public_ip}:9090"
 }
+
+output "client_url" {
+  value = "http://${aws_instance.node["client"].public_ip}"
+}
