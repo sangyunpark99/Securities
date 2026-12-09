@@ -1,6 +1,9 @@
 package com.sangyunpark99.exchangeserver;
 
+import com.sangyunpark99.common.OrderBookUpdate;
+import com.sangyunpark99.common.OrderSide;
 import com.sangyunpark99.common.OrderType;
+import com.sangyunpark99.common.PriceLevel;
 import com.sangyunpark99.common.TradeEvent;
 import com.sangyunpark99.exchangeserver.order.MatchingWorker;
 import com.sangyunpark99.exchangeserver.order.OrderCommand;
@@ -11,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.RejectedExecutionException;
@@ -46,6 +50,27 @@ class MatchingWorkerTest {
         assertThat(trades)
                 .extracting(TradeEvent::buyOrderId, TradeEvent::sellOrderId, TradeEvent::quantity)
                 .containsExactly(tuple(2L, 1L, 10L));
+    }
+
+    @Test
+    @Timeout(1)
+    @DisplayName("호가가 바뀌면 체결 결과를 돌려주기 전에 증분을 리스너에 넘긴다")
+    void submit_publishesUpdateBeforeCompleting() {
+        List<OrderBookUpdate> updates = new CopyOnWriteArrayList<>();
+        MatchingWorker listened = new MatchingWorker("listened-worker", 100, updates::add);
+
+        try {
+            listened.submit(limitSell(1L, 10_000L, 10L)).join();
+            listened.submit(limitBuy(2L, 10_000L, 4L)).join();
+        } finally {
+            listened.shutdown();
+        }
+
+        assertThat(updates)
+                .extracting(OrderBookUpdate::seq, OrderBookUpdate::changes)
+                .containsExactly(
+                        tuple(1L, List.of(new PriceLevel(OrderSide.SELL, 10_000L, 10L))),
+                        tuple(2L, List.of(new PriceLevel(OrderSide.SELL, 10_000L, 6L))));
     }
 
     @Test
