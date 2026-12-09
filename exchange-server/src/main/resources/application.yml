@@ -32,6 +32,14 @@ management:
 engine:
   response-delay: 0ms
   worker-count: 1
+  seed:
+    enabled: false
+    stocks:
+      - code: "005930"
+        base-price: 70000
+        tick: 100
+        levels: 5
+        quantity: 100
 
 logging:
   level:
