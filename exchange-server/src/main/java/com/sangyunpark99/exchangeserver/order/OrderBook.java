@@ -1,7 +1,9 @@
 package com.sangyunpark99.exchangeserver.order;
 
 import com.sangyunpark99.common.OrderSide;
+import com.sangyunpark99.common.OrderBookUpdate;
 import com.sangyunpark99.common.OrderType;
+import com.sangyunpark99.common.PriceLevel;
 import com.sangyunpark99.common.TradeEvent;
 import com.sangyunpark99.exchangeserver.exception.ErrorCode;
 import com.sangyunpark99.exchangeserver.exception.OrderException;
@@ -13,6 +15,10 @@ public class OrderBook {
     private final TreeMap<Long, ArrayDeque<OrderEntry>> bids = new TreeMap<>(Comparator.reverseOrder()); // 매수 호가
     private final TreeMap<Long, ArrayDeque<OrderEntry>> asks = new TreeMap<>(); // 매도 호가
     private final HashMap<Long, OrderEntry> orderIndex = new HashMap<>();
+    private final Map<Long, Long> bidQuantities = new HashMap<>();
+    private final Map<Long, Long> askQuantities = new HashMap<>();
+    private final Set<Level> touched = new LinkedHashSet<>();
+    private long seq;
 
     public List<TradeEvent> order(OrderCommand orderCommand) {
 
@@ -43,6 +49,7 @@ public class OrderBook {
         TreeMap<Long, ArrayDeque<OrderEntry>> target = orderSide == OrderSide.BUY ? bids : asks;
 
         ArrayDeque<OrderEntry> targetEntries = target.get(price);
+        changeQuantity(orderSide, price, -orderEntry.getRemainingQuantity());
 
         targetEntries.remove(orderEntry);
         orderIndex.remove(orderId);
@@ -72,6 +79,7 @@ public class OrderBook {
                 long matchedQuantity = Math.min(remainingQuantity, oppositeQuantity);
 
                 oppositeBookOrderEntry.decreaseRemainingQuantity(matchedQuantity);
+                changeQuantity(oppositeBookOrderEntry.getSide(), price, -matchedQuantity);
                 remainingQuantity -= matchedQuantity;
 
                 tradeEvents.add(createTradeEvent(orderCommand, oppositeBookOrderEntry, price, matchedQuantity));
@@ -102,7 +110,32 @@ public class OrderBook {
 
         targetBook.computeIfAbsent(orderPrice, k -> new ArrayDeque<>()).add(orderEntry);
         orderIndex.put(orderId, orderEntry);
+        changeQuantity(orderSide, orderPrice, remainingQuantity);
     }
+
+    public Optional<OrderBookUpdate> drainUpdate(String stockCode) {
+        if (touched.isEmpty()) {
+            return Optional.empty();
+        }
+
+        List<PriceLevel> changes = touched.stream()
+                .map(level -> new PriceLevel(level.side(), level.price(),
+                        quantitiesOf(level.side()).getOrDefault(level.price(), 0L)))
+                .toList();
+        touched.clear();
+        return Optional.of(new OrderBookUpdate(stockCode, ++seq, changes));
+    }
+
+    private void changeQuantity(OrderSide side, long price, long delta) {
+        quantitiesOf(side).merge(price, delta, (current, change) -> current + change == 0 ? null : current + change);
+        touched.add(new Level(side, price));
+    }
+
+    private Map<Long, Long> quantitiesOf(OrderSide side) {
+        return side == OrderSide.BUY ? bidQuantities : askQuantities;
+    }
+
+    private record Level(OrderSide side, long price) {}
 
     private record MatchResult(List<TradeEvent> tradeEvents, long remainingQuantity){}
 
