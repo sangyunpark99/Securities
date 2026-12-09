@@ -16,6 +16,14 @@ public class OrderBookMirror {
         this.stockCode = stockCode;
     }
 
+    public static OrderBookMirror from(OrderBookSnapshot snapshot) {
+        OrderBookMirror mirror = new OrderBookMirror(snapshot.stockCode());
+        snapshot.bids().forEach(level -> mirror.bids.put(level.price(), level.quantity()));
+        snapshot.asks().forEach(level -> mirror.asks.put(level.price(), level.quantity()));
+        mirror.seq = snapshot.seq();
+        return mirror;
+    }
+
     public void apply(OrderBookUpdate update) {
         for (PriceLevel level : update.changes()) {
             TreeMap<Long, Long> levels = level.side() == OrderSide.BUY ? bids : asks;
