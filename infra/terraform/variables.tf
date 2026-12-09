@@ -40,11 +40,13 @@ variable "instance_types" {
     exchange   = string
     securities = string
     loadgen    = string
+    client     = string
   })
   default = {
     db         = "t4g.medium"
     exchange   = "t4g.medium"
     securities = "t4g.medium"
     loadgen    = "t4g.small"
+    client     = "t4g.micro"
   }
 }
