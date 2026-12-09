@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>모의 증권</title>
+    <style>
+        body { font-family: sans-serif; margin: 24px; max-width: 960px; }
+        section { border: 1px solid #ddd; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+        h2 { font-size: 16px; margin: 0 0 12px; }
+        input, select, button { font-size: 14px; padding: 4px 8px; margin: 2px 4px 2px 0; }
+        .row { display: flex; gap: 16px; align-items: flex-start; }
+        .row > section { flex: 1; }
+        table { border-collapse: collapse; width: 100%; font-size: 14px; }
+        th, td { border-bottom: 1px solid #eee; padding: 4px 8px; text-align: right; }
+        th:first-child, td:first-child { text-align: left; }
+        .ask td { color: #1f5fbf; }
+        .bid td { color: #c0392b; }
+        .book tr { cursor: pointer; }
+        .muted { color: #888; font-size: 13px; }
+        #alerts li { font-size: 14px; }
+        .scroll { max-height: 320px; overflow-y: auto; }
+        .scroll thead th { position: sticky; top: 0; background: #fff; }
+    </style>
+</head>
+<body>
+<section>
+    <h2>계정</h2>
+    <div>
+        <input id="signup-email" placeholder="이메일">
+        <input id="signup-name" placeholder="이름">
+        <input id="signup-password" type="password" placeholder="비밀번호 (8자 이상)">
+        <button id="signup">회원가입</button>
+    </div>
+    <div>
+        <input id="login-email" placeholder="이메일">
+        <input id="login-password" type="password" placeholder="비밀번호">
+        <button id="login">로그인</button>
+        <span id="auth-status" class="muted">로그인 전</span>
+    </div>
+    <div>
+        <input id="deposit-amount" type="number" placeholder="입금액">
+        <button id="deposit">입금</button>
+        <span id="balance" class="muted"></span>
+    </div>
+</section>
+
+<div class="row">
+    <section>
+        <h2>호가창 <input id="stock-code" value="005930" size="8"> <span id="book-status" class="muted"></span></h2>
+        <table class="book">
+            <thead><tr><th>구분</th><th>가격</th><th>잔량</th></tr></thead>
+            <tbody id="asks"></tbody>
+            <tbody id="bids"></tbody>
+        </table>
+        <p class="muted">가격을 누르면 주문 가격에 채워집니다.</p>
+    </section>
+
+    <section>
+        <h2>주문</h2>
+        <select id="side">
+            <option value="BUY">매수</option>
+            <option value="SELL">매도</option>
+        </select>
+        <input id="price" type="number" placeholder="가격">
+        <input id="quantity" type="number" placeholder="수량">
+        <button id="place-order">주문</button>
+        <p id="order-result" class="muted"></p>
+
+        <h2>체결 알림 <span id="notification-status" class="muted"></span></h2>
+        <ul id="alerts"></ul>
+    </section>
+</div>
+
+<section>
+    <h2>내 주문</h2>
+    <div class="scroll">
+    <table>
+        <thead><tr><th>주문번호</th><th>종목</th><th>구분</th><th>가격</th><th>수량</th><th>체결</th><th>남은 수량</th><th>상태</th></tr></thead>
+        <tbody id="my-orders"></tbody>
+    </table>
+    </div>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>
