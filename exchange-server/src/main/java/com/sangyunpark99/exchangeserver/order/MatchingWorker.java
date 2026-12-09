@@ -1,5 +1,6 @@
 package com.sangyunpark99.exchangeserver.order;
 
+import com.sangyunpark99.common.OrderBookUpdate;
 import com.sangyunpark99.common.TradeEvent;
 import com.sangyunpark99.exchangeserver.exception.ErrorCode;
 import com.sangyunpark99.exchangeserver.exception.OrderException;
@@ -8,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 public class MatchingWorker {
 
@@ -15,9 +17,15 @@ public class MatchingWorker {
     private final ThreadPoolExecutor executor;
     private final HashMap<String, OrderBook> books = new HashMap<>();
     private final AtomicLong rejectedCount = new AtomicLong();
+    private final Consumer<OrderBookUpdate> updateListener;
 
     public MatchingWorker(String name, int queueCapacity) {
+        this(name, queueCapacity, update -> {});
+    }
+
+    public MatchingWorker(String name, int queueCapacity, Consumer<OrderBookUpdate> updateListener) {
         this.name = name;
+        this.updateListener = updateListener;
         this.executor = new ThreadPoolExecutor(1, 1,
                 0L,
                 TimeUnit.MILLISECONDS,
@@ -46,7 +54,9 @@ public class MatchingWorker {
             executor.execute(() -> {
                 try {
                     OrderBook book = books.computeIfAbsent(orderCommand.stockCode(), code -> new OrderBook());
-                    result.complete(book.order(orderCommand));
+                    List<TradeEvent> trades = book.order(orderCommand);
+                    book.drainUpdate(orderCommand.stockCode()).ifPresent(updateListener);
+                    result.complete(trades);
                 } catch (Exception e) {
                     result.completeExceptionally(e);
                 }
@@ -71,6 +81,7 @@ public class MatchingWorker {
                     }
 
                     book.cancel(orderId);
+                    book.drainUpdate(stockCode).ifPresent(updateListener);
                     result.complete(null);
                 } catch (Exception e) {
                     result.completeExceptionally(e);
