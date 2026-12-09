@@ -40,4 +40,20 @@ class OrderBookMirrorTest {
         assertEquals(2L, snapshot.seq());
         assertEquals(List.of(), snapshot.bids());
     }
+
+    @Test
+    @DisplayName("스냅샷으로 만든 복사본은 같은 호가와 seq를 갖고, 이어지는 증분을 적용할 수 있다")
+    void fromSnapshot_thenApply() {
+        OrderBookSnapshot snapshot = new OrderBookSnapshot("005930", 5L,
+                List.of(new PriceLevel(OrderSide.BUY, 10_000L, 10L)),
+                List.of(new PriceLevel(OrderSide.SELL, 10_100L, 3L)));
+
+        OrderBookMirror mirror = OrderBookMirror.from(snapshot);
+        assertEquals(snapshot, mirror.snapshot());
+
+        mirror.apply(new OrderBookUpdate("005930", 6L, List.of(new PriceLevel(OrderSide.SELL, 10_100L, 0L))));
+
+        assertEquals(6L, mirror.snapshot().seq());
+        assertEquals(List.of(), mirror.snapshot().asks());
+    }
 }
