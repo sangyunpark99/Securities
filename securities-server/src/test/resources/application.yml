@@ -16,3 +16,7 @@ exchange:
 jwt:
   secret: CG69ijINnfmReBgPVk6e364UqIxzkXe4Y3hjG7NWGyY=
   expiration: 1h
+
+orderbook:
+  feed:
+    enabled: false
