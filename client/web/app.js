@@ -1,4 +1,4 @@
-const DEPTH = 5;
+const DEPTH = 10;
 const RECONNECT_DELAY_MS = 1000;
 
 const books = new Map();
