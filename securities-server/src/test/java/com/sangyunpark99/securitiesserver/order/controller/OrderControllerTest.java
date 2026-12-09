@@ -5,6 +5,8 @@ import com.sangyunpark99.securitiesserver.account.Account;
 import com.sangyunpark99.securitiesserver.auth.JwtProvider;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
+import com.sangyunpark99.securitiesserver.user.User;
+import com.sangyunpark99.securitiesserver.order.Order;
 import com.sangyunpark99.securitiesserver.order.OrderService;
 import com.sangyunpark99.securitiesserver.order.OrderService.OrderResult;
 import com.sangyunpark99.securitiesserver.order.OrderStatus;
@@ -21,12 +23,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -136,6 +141,25 @@ class OrderControllerTest {
                         .content(ORDER_JSON))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    @DisplayName("내 주문 조회는 주문 상태와 체결/남은 수량으로 응답한다")
+    void myOrders_ok() throws Exception {
+        Account account = Account.open(User.create("buyer@example.com", "홍길동", "hashed-password"), "110-0000-0001");
+        Order order = Order.limit(account, "005930", OrderSide.BUY, 70_000L, 10L);
+        order.fill(4L);
+        given(orderService.findMyOrders(USER_ID)).willReturn(List.of(order));
+
+        mockMvc.perform(get("/orders/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].stockCode").value("005930"))
+                .andExpect(jsonPath("$[0].side").value("BUY"))
+                .andExpect(jsonPath("$[0].price").value(70000))
+                .andExpect(jsonPath("$[0].filledQuantity").value(4))
+                .andExpect(jsonPath("$[0].remainingQuantity").value(6))
+                .andExpect(jsonPath("$[0].status").value("PARTIALLY_FILLED"));
     }
 
     private String bearer() {

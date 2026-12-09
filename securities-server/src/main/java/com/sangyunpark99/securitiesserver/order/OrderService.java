@@ -9,6 +9,7 @@ import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
 import com.sangyunpark99.securitiesserver.holding.Holding;
 import com.sangyunpark99.securitiesserver.holding.repository.HoldingRepository;
+import com.sangyunpark99.securitiesserver.notification.TradeNotification;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeCallFailedException;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeClient;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeOrderRequest;
@@ -16,6 +17,7 @@ import com.sangyunpark99.securitiesserver.order.exchange.ExchangeRejectedExcepti
 import com.sangyunpark99.securitiesserver.order.repository.OrderRepository;
 import com.sangyunpark99.securitiesserver.order.repository.TradeHistoryRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -36,6 +38,7 @@ public class OrderService {
     private final HoldingRepository holdingRepository;
     private final ExchangeClient exchangeClient;
     private final TransactionTemplate transactionTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
     public OrderResult placeOrder(Long userId, String stockCode, OrderSide side, long price, long quantity) {
         ExchangeOrderRequest request = transactionTemplate.execute(status ->
@@ -57,6 +60,10 @@ public class OrderService {
         }
 
         return transactionTemplate.execute(status -> applyTrades(request.orderId(), trades));
+    }
+
+    public List<Order> findMyOrders(Long userId) {
+        return orderRepository.findTop100ByAccountUserIdOrderByIdDesc(userId);
     }
 
     private ExchangeOrderRequest accept(Long userId, String stockCode, OrderSide side, long price, long quantity) {
@@ -154,6 +161,7 @@ public class OrderService {
 
         order.fill(trade.quantity());
         tradeHistoryRepository.save(TradeHistory.of(order, trade.price(), trade.quantity(), trade.timestamp()));
+        eventPublisher.publishEvent(TradeNotification.of(order, trade));
 
         long amount = multiply(trade.price(), trade.quantity());
         if (order.isBuy()) {

@@ -8,6 +8,8 @@ import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
 import com.sangyunpark99.securitiesserver.holding.Holding;
 import com.sangyunpark99.securitiesserver.holding.repository.HoldingRepository;
+import com.sangyunpark99.securitiesserver.notification.NotificationEmitters;
+import com.sangyunpark99.securitiesserver.notification.TradeNotification;
 import com.sangyunpark99.securitiesserver.order.OrderService.OrderResult;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeCallFailedException;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeClient;
@@ -33,6 +35,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -63,6 +67,9 @@ class OrderServiceTest {
 
     @MockitoBean
     private ExchangeClient exchangeClient;
+
+    @MockitoBean
+    private NotificationEmitters notificationEmitters;
 
     private Long userId;
     private Long accountId;
@@ -159,6 +166,68 @@ class OrderServiceTest {
         assertThat(holding(seller.getId()).getQuantity()).isZero();
         assertThat(holding(seller.getId()).getReservedQuantity()).isZero();
         assertThat(holding(accountId).getQuantity()).isEqualTo(10L);
+    }
+
+    @Test
+    @DisplayName("체결이 커밋되면 매수자와 매도자 모두에게 체결 알림을 보낸다")
+    void filled_notifiesBothSides() {
+        given(exchangeClient.placeOrder(any())).willReturn(List.of());
+        OrderResult resting = orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+
+        Account seller = createAccount("seller@example.com", "110-0000-0002", 0L);
+        giveHoldings(seller, 10L);
+        given(exchangeClient.placeOrder(any())).willAnswer(invocation -> {
+            ExchangeOrderRequest request = invocation.getArgument(0);
+            return List.of(new TradeEvent(resting.orderId(), request.orderId(), STOCK_CODE, 70_000L, 10L, System.currentTimeMillis()));
+        });
+
+        Long sellerUserId = seller.getUser().getId();
+        OrderResult taker = orderService.placeOrder(sellerUserId, STOCK_CODE, OrderSide.SELL, 70_000L, 10L);
+
+        verify(notificationEmitters).send(userId, "trade",
+                new TradeNotification(userId, resting.orderId(), STOCK_CODE, OrderSide.BUY, 70_000L, 10L));
+        verify(notificationEmitters).send(sellerUserId, "trade",
+                new TradeNotification(sellerUserId, taker.orderId(), STOCK_CODE, OrderSide.SELL, 70_000L, 10L));
+    }
+
+    @Test
+    @DisplayName("체결이 없으면 체결 알림을 보내지 않는다")
+    void noTrade_noNotification() {
+        given(exchangeClient.placeOrder(any())).willReturn(List.of());
+
+        orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L);
+
+        verify(notificationEmitters, never()).send(anyLong(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("체결 정산이 롤백되면 체결 알림을 보내지 않는다")
+    void settlementRolledBack_noNotification() {
+        given(exchangeClient.placeOrder(any())).willAnswer(invocation -> {
+            ExchangeOrderRequest request = invocation.getArgument(0);
+            return List.of(
+                    new TradeEvent(request.orderId(), OTHER_ORDER_ID, STOCK_CODE, 70_000L, 5L, System.currentTimeMillis()),
+                    new TradeEvent(request.orderId(), OTHER_ORDER_ID, STOCK_CODE, 70_000L, 6L, System.currentTimeMillis()));
+        });
+
+        assertErrorCode(() -> orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 10L),
+                ErrorCode.INVALID_FILL_QUANTITY);
+
+        verify(notificationEmitters, never()).send(anyLong(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("내 주문 조회는 내 주문만 최신 주문부터 돌려준다")
+    void findMyOrders_onlyMine_latestFirst() {
+        given(exchangeClient.placeOrder(any())).willReturn(List.of());
+        OrderResult first = orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 70_000L, 1L);
+        OrderResult second = orderService.placeOrder(userId, STOCK_CODE, OrderSide.BUY, 71_000L, 1L);
+        Account other = createAccount("other@example.com", "110-0000-0003", 1_000_000L);
+        orderService.placeOrder(other.getUser().getId(), STOCK_CODE, OrderSide.BUY, 70_000L, 1L);
+
+        List<Order> orders = orderService.findMyOrders(userId);
+
+        assertThat(orders).extracting(Order::getId).containsExactly(second.orderId(), first.orderId());
     }
 
     @Test
