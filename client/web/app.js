@@ -143,7 +143,7 @@ function onNotificationEvent(name, data) {
     item.textContent = `${new Date().toLocaleTimeString()} ${trade.stockCode} ${sideLabel(trade.side)} `
         + `${fmt(trade.quantity)}주 @ ${fmt(trade.price)}원 체결 (주문 ${trade.orderId})`;
     $('alerts').prepend(item);
-    loadMyOrders();
+    refresh().catch(() => {});
 }
 
 async function loadMyOrders() {
@@ -152,6 +152,21 @@ async function loadMyOrders() {
         <td>${order.orderId}</td><td>${escapeHtml(order.stockCode)}</td><td>${sideLabel(order.side)}</td>
         <td>${fmt(order.price)}</td><td>${fmt(order.quantity)}</td><td>${fmt(order.filledQuantity)}</td>
         <td>${fmt(order.remainingQuantity)}</td><td>${order.status}</td></tr>`).join('');
+}
+
+async function loadAccount() {
+    const account = await api('/accounts/me');
+    $('account-number').textContent = account.accountNumber;
+    $('balance').textContent = `${fmt(account.balance)}원`;
+    $('reserved').textContent = `${fmt(account.reserved)}원`;
+    $('available').textContent = `${fmt(account.available)}원`;
+    $('holdings').innerHTML = account.holdings.map((holding) => `<tr>
+        <td>${escapeHtml(holding.stockCode)}</td><td>${fmt(holding.quantity)}</td>
+        <td>${fmt(holding.reservedQuantity)}</td><td>${fmt(holding.availableQuantity)}</td></tr>`).join('');
+}
+
+function refresh() {
+    return Promise.all([loadMyOrders(), loadAccount()]);
 }
 
 function startStreams() {
@@ -163,7 +178,7 @@ function startStreams() {
             onStatus: (status) => ($('book-status').textContent = status),
         }),
         openStream('/notifications/stream', {
-            onConnected: () => loadMyOrders().catch(() => {}),
+            onConnected: () => refresh().catch(() => {}),
             onEvent: onNotificationEvent,
             onStatus: (status) => ($('notification-status').textContent = status),
         }),
@@ -204,12 +219,13 @@ $('login').addEventListener('click', () => run(
     $('auth-status')));
 
 $('deposit').addEventListener('click', () => run(async () => {
-    const result = await api('/accounts/me/deposit', {
+    await api('/accounts/me/deposit', {
         method: 'POST',
         body: JSON.stringify({ amount: Number($('deposit-amount').value) }),
     });
-    $('balance').textContent = `잔고 ${fmt(result.balance)}원`;
-}, $('balance')));
+    $('deposit-result').textContent = `${fmt(Number($('deposit-amount').value))}원 입금 완료`;
+    await loadAccount();
+}, $('deposit-result')));
 
 $('place-order').addEventListener('click', () => run(async () => {
     const result = await api('/orders', {
@@ -223,7 +239,7 @@ $('place-order').addEventListener('click', () => run(async () => {
     });
     $('order-result').textContent = `주문 ${result.orderId}: ${result.status}, `
         + `체결 ${fmt(result.filledQuantity)}주, 남은 수량 ${fmt(result.remainingQuantity)}주`;
-    await loadMyOrders();
+    await refresh();
 }, $('order-result')));
 
 $('stock-code').addEventListener('input', renderBook);
