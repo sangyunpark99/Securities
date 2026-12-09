@@ -4,6 +4,7 @@ locals {
     exchange   = "10.0.1.20"
     securities = "10.0.1.30"
     loadgen    = "10.0.1.40"
+    client     = "10.0.1.50"
   }
 
   deploy_dirs = {
@@ -11,6 +12,7 @@ locals {
     exchange   = "exchange"
     securities = "securities"
     loadgen    = "monitoring"
+    client     = "client"
   }
 }
 
@@ -80,6 +82,26 @@ resource "aws_security_group" "loadgen" {
   }
 }
 
+resource "aws_security_group" "client" {
+  name   = "securities-client"
+  vpc_id = aws_vpc.main.id
+
+  ingress {
+    description = "Web client"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = [var.my_ip_cidr]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
 resource "aws_security_group" "securities" {
   name   = "securities-server"
   vpc_id = aws_vpc.main.id
@@ -90,6 +112,14 @@ resource "aws_security_group" "securities" {
     to_port         = 8081
     protocol        = "tcp"
     security_groups = [aws_security_group.loadgen.id]
+  }
+
+  ingress {
+    description     = "Web client proxy"
+    from_port       = 8081
+    to_port         = 8081
+    protocol        = "tcp"
+    security_groups = [aws_security_group.client.id]
   }
 
   ingress {
@@ -217,6 +247,7 @@ locals {
     exchange   = aws_security_group.exchange.id
     securities = aws_security_group.securities.id
     loadgen    = aws_security_group.loadgen.id
+    client     = aws_security_group.client.id
   }
 }
 
