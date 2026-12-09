@@ -7,6 +7,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://10.0.1.10:3307/exchange
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: INFO
       ENGINE_RESPONSEDELAY: ${EXCHANGE_RESPONSE_DELAY:-0ms}
+      ENGINE_SEED_ENABLED: "true"
     ports:
       - "8080:8080"
     restart: unless-stopped
