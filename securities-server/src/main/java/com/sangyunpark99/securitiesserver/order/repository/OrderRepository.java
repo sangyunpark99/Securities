@@ -19,5 +19,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     long countByStatusAndExchangeReceivedAtIsNotNull(OrderStatus status);
 
+    List<Order> findTop100ByAccountUserIdOrderByIdDesc(Long userId);
+
     List<Order> findTop100ByStatusAndExchangeReceivedAtIsNullAndCreatedAtBeforeOrderByIdAsc(OrderStatus status, LocalDateTime createdAt);
 }
