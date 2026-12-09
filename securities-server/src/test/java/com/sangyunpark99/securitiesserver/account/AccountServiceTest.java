@@ -1,9 +1,13 @@
 package com.sangyunpark99.securitiesserver.account;
 
+import com.sangyunpark99.securitiesserver.account.AccountService.AccountSummary;
 import com.sangyunpark99.securitiesserver.account.AccountService.DepositResult;
+import com.sangyunpark99.securitiesserver.account.AccountService.HoldingSummary;
 import com.sangyunpark99.securitiesserver.account.repository.AccountRepository;
 import com.sangyunpark99.securitiesserver.exception.BusinessException;
 import com.sangyunpark99.securitiesserver.exception.ErrorCode;
+import com.sangyunpark99.securitiesserver.holding.Holding;
+import com.sangyunpark99.securitiesserver.holding.repository.HoldingRepository;
 import com.sangyunpark99.securitiesserver.user.User;
 import com.sangyunpark99.securitiesserver.user.UserRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +32,9 @@ class AccountServiceTest {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private HoldingRepository holdingRepository;
+
     private Long userId;
     private Long accountId;
 
@@ -40,6 +47,7 @@ class AccountServiceTest {
 
     @AfterEach
     void tearDown() {
+        holdingRepository.deleteAll();
         accountRepository.deleteAll();
         userRepository.deleteAll();
     }
@@ -52,6 +60,28 @@ class AccountServiceTest {
         assertThat(result.accountId()).isEqualTo(accountId);
         assertThat(result.balance()).isEqualTo(10_000L);
         assertThat(accountRepository.findById(accountId).orElseThrow().getBalance()).isEqualTo(10_000L);
+    }
+
+    @Test
+    @DisplayName("내 계좌는 잔고, 묶인 금액, 주문 가능 금액과 수량이 남은 보유 주식만 종목 순으로 보여준다")
+    void findMyAccount_balanceAndHoldings() {
+        Account account = accountRepository.findById(accountId).orElseThrow();
+        account.deposit(100_000L);
+        account.reserve(30_000L);
+        accountRepository.save(account);
+        saveHolding(account, "035720", 5L, 0L);
+        saveHolding(account, "005930", 10L, 4L);
+        saveHolding(account, "000660", 0L, 0L);
+
+        AccountSummary summary = accountService.findMyAccount(userId);
+
+        assertThat(summary.accountNumber()).isEqualTo("110-1234-5678");
+        assertThat(summary.balance()).isEqualTo(100_000L);
+        assertThat(summary.reserved()).isEqualTo(30_000L);
+        assertThat(summary.available()).isEqualTo(70_000L);
+        assertThat(summary.holdings()).containsExactly(
+                new HoldingSummary("005930", 10L, 4L, 6L),
+                new HoldingSummary("035720", 5L, 0L, 5L));
     }
 
     @Test
@@ -80,5 +110,16 @@ class AccountServiceTest {
         assertThatThrownBy(() -> accountService.deposit(userId, 0L))
                 .isInstanceOf(BusinessException.class);
         assertThat(accountRepository.findById(accountId).orElseThrow().getBalance()).isEqualTo(10_000L);
+    }
+
+    private void saveHolding(Account account, String stockCode, long quantity, long reservedQuantity) {
+        Holding holding = Holding.open(account, stockCode);
+        if (quantity > 0) {
+            holding.add(quantity);
+        }
+        if (reservedQuantity > 0) {
+            holding.reserve(reservedQuantity);
+        }
+        holdingRepository.save(holding);
     }
 }
