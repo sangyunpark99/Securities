@@ -2,7 +2,7 @@ const DEPTH = 10;
 const RECONNECT_DELAY_MS = 1000;
 
 const books = new Map();
-let token = null;
+let token = sessionStorage.getItem('token');
 let streams = [];
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +24,9 @@ async function api(path, options = {}) {
     }
     const response = await fetch(`/api${path}`, { ...options, headers });
     const body = await response.json().catch(() => null);
+    if (response.status === 401 && token) {
+        logout('로그인이 만료됐습니다. 다시 로그인하세요');
+    }
     if (!response.ok) {
         throw new Error(body?.detail ?? `요청 실패 (${response.status})`);
     }
@@ -39,6 +42,10 @@ function openStream(path, { onConnected, onEvent, onStatus }) {
                     headers: { Authorization: `Bearer ${token}` },
                     signal: controller.signal,
                 });
+                if (response.status === 401) {
+                    logout('로그인이 만료됐습니다. 다시 로그인하세요');
+                    return;
+                }
                 if (!response.ok) {
                     throw new Error(`응답 코드 ${response.status}`);
                 }
@@ -199,8 +206,19 @@ async function login(email, password) {
         body: JSON.stringify({ email, password }),
     });
     token = result.accessToken;
+    sessionStorage.setItem('token', token);
+    sessionStorage.setItem('email', email);
     startStreams();
     $('auth-status').textContent = `${email} 로그인됨`;
+}
+
+function logout(message) {
+    token = null;
+    sessionStorage.removeItem('token');
+    sessionStorage.removeItem('email');
+    streams.forEach((controller) => controller.abort());
+    streams = [];
+    $('auth-status').textContent = message;
 }
 
 $('signup').addEventListener('click', () => run(async () => {
@@ -250,3 +268,10 @@ document.querySelector('.book').addEventListener('click', (event) => {
         $('price').value = row.dataset.price;
     }
 });
+
+$('logout').addEventListener('click', () => logout('로그아웃됨'));
+
+if (token) {
+    $('auth-status').textContent = `${sessionStorage.getItem('email')} 로그인됨`;
+    startStreams();
+}
