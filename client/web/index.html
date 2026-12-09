@@ -40,8 +40,20 @@
     <div>
         <input id="deposit-amount" type="number" placeholder="입금액">
         <button id="deposit">입금</button>
-        <span id="balance" class="muted"></span>
+        <span id="deposit-result" class="muted"></span>
     </div>
+</section>
+
+<section>
+    <h2>내 계좌 <span id="account-number" class="muted"></span></h2>
+    <table>
+        <thead><tr><th>잔고</th><th>묶인 금액</th><th>주문 가능</th></tr></thead>
+        <tbody><tr><td id="balance">-</td><td id="reserved">-</td><td id="available">-</td></tr></tbody>
+    </table>
+    <table>
+        <thead><tr><th>종목</th><th>보유 수량</th><th>묶인 수량</th><th>매도 가능</th></tr></thead>
+        <tbody id="holdings"></tbody>
+    </table>
 </section>
 
 <div class="row">
