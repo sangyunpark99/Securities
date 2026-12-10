@@ -44,6 +44,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://exchange-mysql:3306/exchange
       ENGINE_RESPONSEDELAY: ${EXCHANGE_RESPONSE_DELAY:-0ms}
       ENGINE_SEED_ENABLED: "true"
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
       - "8080:8080"
     depends_on:
@@ -58,6 +60,8 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/securities
       EXCHANGE_BASEURL: http://exchange-server:8080
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
     ports:
       - "8081:8081"
     depends_on:
@@ -119,6 +123,15 @@ services:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
 
+  tempo:
+    image: grafana/tempo:2.7.2
+    container_name: tempo
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    user: "0"
+    volumes:
+      - ./monitoring/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+
   grafana:
     image: grafana/grafana:13.3.2
     container_name: grafana
@@ -132,9 +145,11 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
+      - tempo
 
 volumes:
   mysql-data:
   exchange-mysql-data:
   prometheus-data:
   grafana-data:
+  tempo-data:

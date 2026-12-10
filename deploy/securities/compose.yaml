@@ -8,6 +8,8 @@ services:
       EXCHANGE_BASEURL: http://10.0.1.20:8080
       SPRING_JPA_SHOW_SQL: "false"
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.0}
+      OTLP_TRACING_ENDPOINT: http://10.0.1.40:4318/v1/traces
     ports:
       - "8081:8081"
     restart: unless-stopped

@@ -16,6 +16,8 @@ import com.sangyunpark99.securitiesserver.order.exchange.ExchangeOrderRequest;
 import com.sangyunpark99.securitiesserver.order.exchange.ExchangeRejectedException;
 import com.sangyunpark99.securitiesserver.order.repository.OrderRepository;
 import com.sangyunpark99.securitiesserver.order.repository.TradeHistoryRepository;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -39,10 +41,14 @@ public class OrderService {
     private final ExchangeClient exchangeClient;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher eventPublisher;
+    private final ObservationRegistry observationRegistry;
 
     public OrderResult placeOrder(Long userId, String stockCode, OrderSide side, long price, long quantity) {
-        ExchangeOrderRequest request = transactionTemplate.execute(status ->
-                accept(userId, stockCode, side, price, quantity));
+        ExchangeOrderRequest request = Observation.createNotStarted("order.accept", observationRegistry)
+                .lowCardinalityKeyValue("order.side", side.name())
+                .highCardinalityKeyValue("user.id", String.valueOf(userId))
+                .observe(() -> transactionTemplate.execute(status ->
+                        accept(userId, stockCode, side, price, quantity)));
 
         List<TradeEvent> trades;
         try {
@@ -59,7 +65,12 @@ public class OrderService {
             throw new BusinessException(ErrorCode.EXCHANGE_UNAVAILABLE);
         }
 
-        return transactionTemplate.execute(status -> applyTrades(request.orderId(), trades));
+        return Observation.createNotStarted("order.apply-trades", observationRegistry)
+                .lowCardinalityKeyValue("order.side", side.name())
+                .highCardinalityKeyValue("user.id", String.valueOf(userId))
+                .highCardinalityKeyValue("order.id", String.valueOf(request.orderId()))
+                .highCardinalityKeyValue("trade.count", String.valueOf(trades.size()))
+                .observe(() -> transactionTemplate.execute(status -> applyTrades(request.orderId(), trades)));
     }
 
     public List<Order> findMyOrders(Long userId) {
