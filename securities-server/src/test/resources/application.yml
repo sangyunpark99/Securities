@@ -7,6 +7,10 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
 
 exchange:
   base-url: http://localhost:8080
@@ -20,3 +24,7 @@ jwt:
 orderbook:
   feed:
     enabled: false
+
+logging:
+  level:
+    org.hibernate.orm.jdbc.bind: trace
