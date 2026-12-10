@@ -451,6 +451,200 @@
       ]
     },
     {
+      "id": 66,
+      "type": "row",
+      "title": "주문 트랜잭션 (tracing 구간)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 67,
+      "type": "timeseries",
+      "title": "트랜잭션별 P99",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(order_accept_seconds_bucket[1m])))",
+          "legendFormat": "트랜잭션 1 접수"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(order_apply_trades_seconds_bucket[1m])))",
+          "legendFormat": "트랜잭션 2 체결 반영"
+        }
+      ],
+      "description": "order.accept, order.apply-trades 구간. 주문 API 시간 중 DB 트랜잭션이 차지하는 몫"
+    },
+    {
+      "id": 68,
+      "type": "timeseries",
+      "title": "트랜잭션별 초당 횟수",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(order_accept_seconds_count[1m]))",
+          "legendFormat": "트랜잭션 1 접수"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(order_apply_trades_seconds_count[1m]))",
+          "legendFormat": "트랜잭션 2 체결 반영"
+        }
+      ],
+      "description": "두 값이 거의 같아야 정상. 차이는 접수 후 거래소 호출에서 끝난 주문"
+    },
+    {
+      "id": 69,
+      "type": "timeseries",
+      "title": "트랜잭션 실패 (방향, 예외별 초당)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (order_side, error) (rate(order_accept_seconds_count{error!=\"none\"}[1m]))",
+          "legendFormat": "접수 {{order_side}} {{error}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (order_side, error) (rate(order_apply_trades_seconds_count{error!=\"none\"}[1m]))",
+          "legendFormat": "체결 반영 {{order_side}} {{error}}"
+        }
+      ],
+      "description": "체결 반영에서 실패가 보이면 거래소와 증권 DB가 어긋난 것이라 바로 확인"
+    },
+    {
+      "id": 70,
+      "type": "table",
+      "title": "실패한 트랜잭션 trace (최근 20건)",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 43
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "limit": 20,
+          "query": "{ name =~ \"order.accept|order.apply-trades\" && status = error }"
+        }
+      ],
+      "description": "trace를 누르면 구간별 시간과 예외 메시지(엔티티 이름과 ID)를 볼 수 있음. 샘플링이 꺼져 있으면 비어 있음"
+    },
+    {
       "id": 1,
       "type": "row",
       "title": "HTTP 서버",
@@ -460,7 +654,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 34
+        "y": 51
       }
     },
     {
@@ -475,7 +669,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 35
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -516,7 +710,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 35
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -557,7 +751,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 43
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -598,7 +792,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 43
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -637,7 +831,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 51
+        "y": 68
       }
     },
     {
@@ -652,7 +846,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 52
+        "y": 69
       },
       "fieldConfig": {
         "defaults": {
@@ -694,7 +888,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 52
+        "y": 69
       },
       "fieldConfig": {
         "defaults": {
@@ -735,7 +929,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 52
+        "y": 69
       },
       "fieldConfig": {
         "defaults": {
@@ -774,7 +968,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 60
+        "y": 77
       }
     },
     {
@@ -789,7 +983,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 61
+        "y": 78
       },
       "fieldConfig": {
         "defaults": {
@@ -848,7 +1042,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 61
+        "y": 78
       },
       "fieldConfig": {
         "defaults": {
@@ -890,7 +1084,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 61
+        "y": 78
       },
       "fieldConfig": {
         "defaults": {
@@ -949,7 +1143,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 69
+        "y": 86
       },
       "fieldConfig": {
         "defaults": {
@@ -991,7 +1185,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 69
+        "y": 86
       },
       "fieldConfig": {
         "defaults": {
@@ -1031,7 +1225,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 77
+        "y": 94
       }
     },
     {
@@ -1090,7 +1284,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 78
+        "y": 95
       }
     },
     {
@@ -1132,7 +1326,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 78
+        "y": 95
       }
     },
     {
@@ -1183,7 +1377,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 78
+        "y": 95
       }
     },
     {
@@ -1224,7 +1418,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 86
+        "y": 103
       }
     },
     {
@@ -1265,7 +1459,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 86
+        "y": 103
       }
     },
     {
@@ -1316,7 +1510,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 86
+        "y": 103
       }
     },
     {
@@ -1329,7 +1523,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 94
+        "y": 111
       }
     },
     {
@@ -1370,7 +1564,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 95
+        "y": 112
       }
     },
     {
@@ -1411,7 +1605,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 95
+        "y": 112
       }
     },
     {
@@ -1453,7 +1647,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 95
+        "y": 112
       }
     },
     {
@@ -1495,7 +1689,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 103
+        "y": 120
       }
     },
     {
@@ -1536,7 +1730,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 103
+        "y": 120
       }
     },
     {
@@ -1549,7 +1743,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 111
+        "y": 128
       }
     },
     {
@@ -1608,7 +1802,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 112
+        "y": 129
       }
     },
     {
@@ -1650,7 +1844,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 112
+        "y": 129
       }
     },
     {
@@ -1700,7 +1894,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 112
+        "y": 129
       }
     },
     {
@@ -1713,7 +1907,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 120
+        "y": 137
       }
     },
     {
@@ -1763,7 +1957,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 121
+        "y": 138
       }
     },
     {
@@ -1814,7 +2008,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 121
+        "y": 138
       }
     },
     {
@@ -1865,7 +2059,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 129
+        "y": 146
       }
     },
     {
@@ -1906,7 +2100,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 129
+        "y": 146
       }
     },
     {
@@ -1919,7 +2113,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 137
+        "y": 154
       }
     },
     {
@@ -1934,7 +2128,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 138
+        "y": 155
       },
       "fieldConfig": {
         "defaults": {
@@ -1984,7 +2178,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 138
+        "y": 155
       },
       "fieldConfig": {
         "defaults": {
@@ -2025,7 +2219,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 138
+        "y": 155
       },
       "fieldConfig": {
         "defaults": {
@@ -2066,7 +2260,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 146
+        "y": 163
       },
       "fieldConfig": {
         "defaults": {
@@ -2107,7 +2301,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 146
+        "y": 163
       },
       "fieldConfig": {
         "defaults": {
@@ -2149,7 +2343,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 146
+        "y": 163
       },
       "fieldConfig": {
         "defaults": {
@@ -2188,7 +2382,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 154
+        "y": 171
       }
     },
     {
@@ -2203,7 +2397,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 155
+        "y": 172
       },
       "fieldConfig": {
         "defaults": {
@@ -2245,7 +2439,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 155
+        "y": 172
       },
       "fieldConfig": {
         "defaults": {
@@ -2295,7 +2489,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 155
+        "y": 172
       },
       "fieldConfig": {
         "defaults": {
@@ -2337,7 +2531,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 163
+        "y": 180
       },
       "fieldConfig": {
         "defaults": {
@@ -2378,7 +2572,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 163
+        "y": 180
       },
       "fieldConfig": {
         "defaults": {
@@ -2419,7 +2613,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 163
+        "y": 180
       },
       "fieldConfig": {
         "defaults": {
@@ -2461,7 +2655,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 171
+        "y": 188
       },
       "fieldConfig": {
         "defaults": {
@@ -2502,7 +2696,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 171
+        "y": 188
       },
       "fieldConfig": {
         "defaults": {
@@ -2544,7 +2738,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 171
+        "y": 188
       },
       "fieldConfig": {
         "defaults": {
