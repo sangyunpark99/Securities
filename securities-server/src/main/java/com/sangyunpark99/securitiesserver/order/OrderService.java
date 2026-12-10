@@ -20,6 +20,7 @@ import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -34,6 +35,8 @@ import java.util.TreeSet;
 @RequiredArgsConstructor
 public class OrderService {
 
+    private static final int ACCEPT_MAX_ATTEMPTS = 3;
+
     private final AccountRepository accountRepository;
     private final OrderRepository orderRepository;
     private final TradeHistoryRepository tradeHistoryRepository;
@@ -44,11 +47,7 @@ public class OrderService {
     private final ObservationRegistry observationRegistry;
 
     public OrderResult placeOrder(Long userId, String stockCode, OrderSide side, long price, long quantity) {
-        ExchangeOrderRequest request = Observation.createNotStarted("order.accept", observationRegistry)
-                .lowCardinalityKeyValue("order.side", side.name())
-                .highCardinalityKeyValue("user.id", String.valueOf(userId))
-                .observe(() -> transactionTemplate.execute(status ->
-                        accept(userId, stockCode, side, price, quantity)));
+        ExchangeOrderRequest request = acceptWithRetry(userId, stockCode, side, price, quantity);
 
         List<TradeEvent> trades;
         try {
@@ -71,6 +70,23 @@ public class OrderService {
                 .highCardinalityKeyValue("order.id", String.valueOf(request.orderId()))
                 .highCardinalityKeyValue("trade.count", String.valueOf(trades.size()))
                 .observe(() -> transactionTemplate.execute(status -> applyTrades(request.orderId(), trades)));
+    }
+
+    private ExchangeOrderRequest acceptWithRetry(Long userId, String stockCode, OrderSide side, long price, long quantity) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return Observation.createNotStarted("order.accept", observationRegistry)
+                        .lowCardinalityKeyValue("order.side", side.name())
+                        .lowCardinalityKeyValue("attempt", String.valueOf(attempt))
+                        .highCardinalityKeyValue("user.id", String.valueOf(userId))
+                        .observe(() -> transactionTemplate.execute(status ->
+                                accept(userId, stockCode, side, price, quantity)));
+            } catch (OptimisticLockingFailureException e) {
+                if (attempt == ACCEPT_MAX_ATTEMPTS) {
+                    throw e;
+                }
+            }
+        }
     }
 
     public List<Order> findMyOrders(Long userId) {
