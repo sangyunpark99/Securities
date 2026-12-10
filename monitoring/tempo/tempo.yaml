@@ -1,0 +1,22 @@
+# 단일 프로세스 Tempo. 증권 서버와 거래소 서버가 OTLP(HTTP 4318)로 trace를 보낸다.
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+
+compactor:
+  compaction:
+    block_retention: 24h
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal

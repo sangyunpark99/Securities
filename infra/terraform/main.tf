@@ -74,6 +74,14 @@ resource "aws_security_group" "loadgen" {
     cidr_blocks = [var.my_ip_cidr]
   }
 
+  ingress {
+    description = "Tempo OTLP from servers in the subnet"
+    from_port   = 4318
+    to_port     = 4318
+    protocol    = "tcp"
+    cidr_blocks = [aws_subnet.public.cidr_block]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
