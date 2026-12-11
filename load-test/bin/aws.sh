@@ -7,6 +7,8 @@
 #   load-test/bin/aws.sh run scenarios/smoke.js         # k6 실행 (결과는 AWS Prometheus로 원격 쓰기)
 #   load-test/bin/aws.sh run scenarios/capacity.js -e HOLD=2m
 #   load-test/bin/aws.sh check                          # 불변식 검사
+#   load-test/bin/aws.sh digest-reset                   # 증권 DB 쿼리별 통계 비우기 (부하 테스트 직전)
+#   load-test/bin/aws.sh digest                         # 증권 DB에서 CPU를 많이 쓴 쿼리 (부하 테스트 직후)
 #   load-test/bin/aws.sh boot securities                # 부팅 스크립트(clone, 빌드) 진행 상황과 컨테이너 상태
 set -euo pipefail
 
@@ -79,11 +81,17 @@ case "${1:-}" in
   check)
     sql "$DB_ID" db securities securities "$ROOT/checks/invariants.sql"
     ;;
+  digest-reset)
+    sql "$DB_ID" db root securities "$ROOT/checks/digest-reset.sql"
+    ;;
+  digest)
+    sql "$DB_ID" db root securities "$ROOT/checks/digest-top.sql"
+    ;;
   boot)
     ssm "$(output instance_ids "${2:-securities}")" 'tail -n 25 /var/log/cloud-init-output.log; echo ---; docker ps -a --format "{{.Names}} {{.Status}}"; for c in $(docker ps -a --format "{{.Names}}" | grep -v -e exporter -e mysql); do echo "--- $c (마지막 로그)"; docker logs --tail 15 "$c" 2>&1; done'
     ;;
   *)
-    sed -n '2,11p' "$0"
+    sed -n '2,13p' "$0"
     exit 1
     ;;
 esac
