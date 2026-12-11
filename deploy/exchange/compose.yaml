@@ -4,7 +4,7 @@ services:
       context: ../..
       dockerfile: exchange-server/Dockerfile
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://10.0.1.10:3307/exchange
+      SPRING_DATASOURCE_URL: jdbc:mysql://10.0.1.11:3306/exchange
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_WEB: INFO
       ENGINE_RESPONSEDELAY: ${EXCHANGE_RESPONSE_DELAY:-0ms}
       ENGINE_SEED_ENABLED: "true"
