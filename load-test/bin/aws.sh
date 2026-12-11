@@ -7,6 +7,7 @@
 #   load-test/bin/aws.sh run scenarios/smoke.js         # k6 실행 (결과는 AWS Prometheus로 원격 쓰기)
 #   load-test/bin/aws.sh run scenarios/capacity.js -e HOLD=2m
 #   load-test/bin/aws.sh check                          # 불변식 검사
+#   load-test/bin/aws.sh boot securities                # 부팅 스크립트(clone, 빌드) 진행 상황과 컨테이너 상태
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,6 +19,7 @@ output() {
 }
 
 DB_ID=$(output instance_ids db)
+EXCHANGE_DB_ID=$(output instance_ids exchange_db)
 EXCHANGE_ID=$(output instance_ids exchange)
 SECURITIES_IP=$(output public_ips securities)
 LOADGEN_IP=$(output public_ips loadgen)
@@ -35,11 +37,11 @@ ssm() {
     | grep -v 'Using a password on the command line'
 }
 
-# sql <compose 서비스> <사용자(=비밀번호)> <DB> <SQL 파일>: DB 인스턴스의 MySQL 컨테이너에서 실행한다
+# sql <인스턴스 ID> <deploy 폴더> <사용자(=비밀번호)> <DB> <SQL 파일>: 그 인스턴스의 mysql 컨테이너에서 실행한다
 sql() {
   local b64
-  b64=$(base64 < "$4" | tr -d '\n')
-  ssm "$DB_ID" "cd /opt/securities/deploy/db && echo $b64 | base64 -d | docker compose exec -T $1 mysql -t -u$2 -p$2 $3"
+  b64=$(base64 < "$5" | tr -d '\n')
+  ssm "$1" "cd /opt/securities/deploy/$2 && echo $b64 | base64 -d | docker compose exec -T mysql mysql -t -u$3 -p$3 $4"
 }
 
 wait_securities() {
@@ -61,9 +63,9 @@ case "${1:-}" in
   reset)
     wait_securities
     echo "== 증권 DB 초기화와 시드"
-    sql mysql securities securities "$ROOT/seeds/reset-securities.sql"
+    sql "$DB_ID" db securities securities "$ROOT/seeds/reset-securities.sql"
     echo "== 거래소 DB 비우기"
-    sql exchange-mysql exchange exchange "$ROOT/seeds/reset-exchange.sql"
+    sql "$EXCHANGE_DB_ID" exchange-db exchange exchange "$ROOT/seeds/reset-exchange.sql"
     echo "== 거래소 재시작 (메모리 호가창 비우기)"
     ssm "$EXCHANGE_ID" 'cd /opt/securities/deploy/exchange && docker compose restart exchange-server && for i in $(seq 1 60); do curl -sf localhost:8080/actuator/health && exit 0; sleep 2; done; exit 1'
     ;;
@@ -75,10 +77,13 @@ case "${1:-}" in
       k6 run -o experimental-prometheus-rw -e BASE_URL="$SECURITIES_URL" "$@"
     ;;
   check)
-    sql mysql securities securities "$ROOT/checks/invariants.sql"
+    sql "$DB_ID" db securities securities "$ROOT/checks/invariants.sql"
+    ;;
+  boot)
+    ssm "$(output instance_ids "${2:-securities}")" 'tail -n 25 /var/log/cloud-init-output.log; echo ---; docker ps -a --format "{{.Names}} {{.Status}}"; for c in $(docker ps -a --format "{{.Names}}" | grep -v -e exporter -e mysql); do echo "--- $c (마지막 로그)"; docker logs --tail 15 "$c" 2>&1; done'
     ;;
   *)
-    sed -n '2,10p' "$0"
+    sed -n '2,11p' "$0"
     exit 1
     ;;
 esac

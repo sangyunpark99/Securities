@@ -1,18 +1,20 @@
 locals {
   private_ips = {
-    db         = "10.0.1.10"
-    exchange   = "10.0.1.20"
-    securities = "10.0.1.30"
-    loadgen    = "10.0.1.40"
-    client     = "10.0.1.50"
+    db          = "10.0.1.10"
+    exchange_db = "10.0.1.11"
+    exchange    = "10.0.1.20"
+    securities  = "10.0.1.30"
+    loadgen     = "10.0.1.40"
+    client      = "10.0.1.50"
   }
 
   deploy_dirs = {
-    db         = "db"
-    exchange   = "exchange"
-    securities = "securities"
-    loadgen    = "monitoring"
-    client     = "client"
+    db          = "db"
+    exchange_db = "exchange-db"
+    exchange    = "exchange"
+    securities  = "securities"
+    loadgen     = "monitoring"
+    client      = "client"
   }
 }
 
@@ -195,17 +197,45 @@ resource "aws_security_group" "db" {
   }
 
   ingress {
+    description     = "MySQL exporter"
+    from_port       = 9104
+    to_port         = 9104
+    protocol        = "tcp"
+    security_groups = [aws_security_group.loadgen.id]
+  }
+
+  ingress {
+    description     = "node_exporter"
+    from_port       = 9100
+    to_port         = 9100
+    protocol        = "tcp"
+    security_groups = [aws_security_group.loadgen.id]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_security_group" "exchange_db" {
+  name   = "securities-exchange-db"
+  vpc_id = aws_vpc.main.id
+
+  ingress {
     description     = "Exchange MySQL"
-    from_port       = 3307
-    to_port         = 3307
+    from_port       = 3306
+    to_port         = 3306
     protocol        = "tcp"
     security_groups = [aws_security_group.exchange.id]
   }
 
   ingress {
-    description     = "MySQL exporters"
+    description     = "MySQL exporter"
     from_port       = 9104
-    to_port         = 9105
+    to_port         = 9104
     protocol        = "tcp"
     security_groups = [aws_security_group.loadgen.id]
   }
@@ -251,11 +281,12 @@ resource "aws_iam_instance_profile" "ssm" {
 
 locals {
   security_groups = {
-    db         = aws_security_group.db.id
-    exchange   = aws_security_group.exchange.id
-    securities = aws_security_group.securities.id
-    loadgen    = aws_security_group.loadgen.id
-    client     = aws_security_group.client.id
+    db          = aws_security_group.db.id
+    exchange_db = aws_security_group.exchange_db.id
+    exchange    = aws_security_group.exchange.id
+    securities  = aws_security_group.securities.id
+    loadgen     = aws_security_group.loadgen.id
+    client      = aws_security_group.client.id
   }
 }
 

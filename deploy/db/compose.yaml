@@ -17,24 +17,6 @@ services:
       timeout: 3s
       retries: 20
 
-  exchange-mysql:
-    image: mysql:8.4
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: exchange
-      MYSQL_USER: exchange
-      MYSQL_PASSWORD: exchange
-    ports:
-      - "3307:3306"
-    volumes:
-      - exchange-mysql-data:/var/lib/mysql
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-
   securities-mysql-exporter:
     image: prom/mysqld-exporter:v0.18.0
     command:
@@ -50,21 +32,6 @@ services:
       mysql:
         condition: service_healthy
 
-  exchange-mysql-exporter:
-    image: prom/mysqld-exporter:v0.18.0
-    command:
-      - --mysqld.address=exchange-mysql:3306
-      - --mysqld.username=root
-      - --collect.info_schema.innodb_metrics
-    environment:
-      MYSQLD_EXPORTER_PASSWORD: root
-    ports:
-      - "9105:9104"
-    restart: unless-stopped
-    depends_on:
-      exchange-mysql:
-        condition: service_healthy
-
   node-exporter:
     image: quay.io/prometheus/node-exporter:v1.12.0
     command:
@@ -77,4 +44,3 @@ services:
 
 volumes:
   mysql-data:
-  exchange-mysql-data:
