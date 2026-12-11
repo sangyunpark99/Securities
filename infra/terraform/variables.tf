@@ -36,17 +36,19 @@ variable "jwt_secret" {
 
 variable "instance_types" {
   type = object({
-    db         = string
-    exchange   = string
-    securities = string
-    loadgen    = string
-    client     = string
+    db          = string
+    exchange_db = string
+    exchange    = string
+    securities  = string
+    loadgen     = string
+    client      = string
   })
   default = {
-    db         = "t4g.medium"
-    exchange   = "t4g.medium"
-    securities = "t4g.medium"
-    loadgen    = "t4g.small"
-    client     = "t4g.micro"
+    db          = "t4g.medium"
+    exchange_db = "t4g.medium"
+    exchange    = "t4g.medium"
+    securities  = "t4g.medium"
+    loadgen     = "t4g.small"
+    client      = "t4g.micro"
   }
 }
