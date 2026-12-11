@@ -12,6 +12,8 @@ spring:
     url: jdbc:mysql://localhost:3306/securities
     username: securities
     password: securities
+    hikari:
+      maximum-pool-size: 20
 
   jpa:
     hibernate:

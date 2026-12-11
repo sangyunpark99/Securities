@@ -9,6 +9,7 @@
 #   load-test/bin/aws.sh check                          # 불변식 검사
 #   load-test/bin/aws.sh digest-reset                   # 증권 DB 쿼리별 통계 비우기 (부하 테스트 직전)
 #   load-test/bin/aws.sh digest                         # 증권 DB에서 CPU를 많이 쓴 쿼리 (부하 테스트 직후)
+#   load-test/bin/aws.sh deploy feat/x                  # 증권 서버를 그 브랜치로 다시 빌드하고 재시작 (기본 develop)
 #   load-test/bin/aws.sh boot securities                # 부팅 스크립트(clone, 빌드) 진행 상황과 컨테이너 상태
 set -euo pipefail
 
@@ -23,6 +24,7 @@ output() {
 DB_ID=$(output instance_ids db)
 EXCHANGE_DB_ID=$(output instance_ids exchange_db)
 EXCHANGE_ID=$(output instance_ids exchange)
+SECURITIES_ID=$(output instance_ids securities)
 SECURITIES_IP=$(output public_ips securities)
 LOADGEN_IP=$(output public_ips loadgen)
 SECURITIES_URL="http://$SECURITIES_IP:8081"
@@ -33,7 +35,13 @@ ssm() {
   params=$(python3 -c 'import json,sys; print(json.dumps({"commands": [sys.argv[1]]}))' "$2")
   cid=$(aws ssm send-command --instance-ids "$1" --document-name AWS-RunShellScript \
         --parameters "$params" --query Command.CommandId --output text)
-  aws ssm wait command-executed --command-id "$cid" --instance-id "$1" 2>/dev/null || true
+  # aws ssm wait는 100초에서 포기하므로, 빌드처럼 오래 걸리는 명령을 위해 끝날 때까지 직접 기다린다
+  while :; do
+    case "$(aws ssm get-command-invocation --command-id "$cid" --instance-id "$1" --query Status --output text 2>/dev/null || echo Pending)" in
+      Pending|InProgress|Delayed) sleep 5 ;;
+      *) break ;;
+    esac
+  done
   aws ssm get-command-invocation --command-id "$cid" --instance-id "$1" \
       --query '[Status, StandardOutputContent, StandardErrorContent]' --output text \
     | grep -v 'Using a password on the command line'
@@ -87,11 +95,18 @@ case "${1:-}" in
   digest)
     sql "$DB_ID" db root securities "$ROOT/checks/digest-top.sql"
     ;;
+  deploy)
+    branch="${2:-develop}"
+    echo "== 증권 서버를 ${branch} 브랜치로 다시 빌드하고 재시작"
+    ssm "$SECURITIES_ID" "set -e; cd /opt/securities; git fetch origin; git checkout -B $branch origin/$branch; git log --oneline -1; cd deploy/securities; rm -f compose.override.yaml; cid=\$(docker ps -q --filter label=com.docker.compose.service=securities-server); test -n \"\$cid\"; export JWT_SECRET=\$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' \$cid | sed -n 's/^JWT_SECRET=//p'); test -n \"\$JWT_SECRET\"; docker compose build -q securities-server; docker compose up -d securities-server"
+    wait_securities
+    echo "== 증권 서버 health OK"
+    ;;
   boot)
     ssm "$(output instance_ids "${2:-securities}")" 'tail -n 25 /var/log/cloud-init-output.log; echo ---; docker ps -a --format "{{.Names}} {{.Status}}"; for c in $(docker ps -a --format "{{.Names}}" | grep -v -e exporter -e mysql); do echo "--- $c (마지막 로그)"; docker logs --tail 15 "$c" 2>&1; done'
     ;;
   *)
-    sed -n '2,13p' "$0"
+    sed -n '2,14p' "$0"
     exit 1
     ;;
 esac
